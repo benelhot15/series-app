@@ -220,7 +220,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 16.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 17.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -688,6 +688,15 @@ function invited() {
 invited(); addEventListener('hashchange', invited);
 navigator.serviceWorker?.addEventListener('message', e => { if ('open' in (e.data || {})) follow(e.data.open); });
 push.sync([...shows.values()]);
-// A new version takes over by itself, except on the very first visit.
-if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-navigator.serviceWorker?.register('./sw.js').catch(() => {});
+// A new version takes over by itself, except on the very first visit. It is looked for on opening and on each return
+// to the app; while someone may be typing, it waits until the app is left.
+let renewed = false;
+const renew = () => { if (!TYPING.includes(view) || document.hidden) location.reload(); else renewed = true; };
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', renew, { once: true });
+navigator.serviceWorker?.register('./sw.js').then(reg => {
+  let checked = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (renewed) location.reload(); return; }
+    if (Date.now() - checked > 60000) { checked = Date.now(); reg.update().catch(() => {}); }
+  });
+}).catch(() => {});
