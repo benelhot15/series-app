@@ -113,7 +113,7 @@ function back() {
   scrollTo(0, t.y || 0);
 }
 function turn(v, id = null) {
-  leaving = null; if (['me', 'friends'].includes(v)) setTimeout(meet);
+  leaving = null; if (['me', 'friends', 'friend'].includes(v)) setTimeout(meet);
   view = v; openId = id; openSeason = null; openEp = null; $('toast').hidden = true;
   render(); scrollTo(0, 0);
   main.classList.add('enter');
@@ -220,7 +220,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 17.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 18.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -230,8 +230,8 @@ function share(wait = 3000) {
   clearTimeout(shareTimer);
   shareTimer = setTimeout(() => friends.share(L.snapshot([...shows.values()], [...movies.values()], Date.now())), wait);
 }
-async function meet() {
-  const fresh = await friends.refresh().catch(() => null);
+async function meet(soon) {
+  const fresh = await friends.refresh(soon).catch(() => null);
   if (!fresh) return;
   if (['me', 'friends', 'friend'].includes(view) && !main.contains(document.activeElement?.closest('input'))) render();
   if (fresh.length) toast(`${fresh.join(', ')} עכשיו ברשימת החברים שלך`);
@@ -253,10 +253,12 @@ function friendRow(f) {
 function friendsCard() {
   if (!friends.on) return null;
   const all = friends.list();
+  const waiting = friends.waiting() > 0 && !all.length && h('small', { class: 'sub' }, waitingText());
   if (all.length) return h('section', { class: 'circle' }, h('div', { class: 'lhead' }, h('h2', {}, h('button', { onclick: () => enter('friends') }, h('span', {}, 'חברים'), icon('back')))), h('div', { class: 'rows' }, all.slice(0, 4).map(friendRow)));
-  return h('section', { class: 'pcard' }, icon('people'), h('div', {}, h('b', {}, 'מה חברים שלך רואים?'), h('small', {}, 'מזמינים חבר, ואחרי האישור כל אחד רואה את הבחירות של השני.'),
+  return h('section', { class: 'pcard' }, icon('people'), h('div', {}, h('b', {}, 'מה חברים שלך רואים?'), h('small', {}, 'מזמינים חבר, ואחרי האישור כל אחד רואה את הבחירות של השני.'), waiting,
     h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: () => enter('friends') }, 'הזמנת חבר'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))));
 }
+const waitingText = () => friends.waiting() === 1 ? 'הזמנה אחת עוד מחכה לאישור. עד שהחבר ידביק את הקוד באפליקציה שלו ויאשר, אין מה לראות.' : `${friends.waiting()} הזמנות עוד מחכות לאישור. עד שחבר ידביק את הקוד באפליקציה שלו ויאשר, הרשימה שלו לא מופיעה.`;
 const SHARED = 'חברים שאישרת רואים את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, ואת הדירוגים. רק הם.';
 // The name field keeps what was typed when the screen is drawn again.
 const nameField = () => h('label', { class: 'line' }, h('span', {}, 'השם שחברים יראו'), h('input', { value: nameDraft ?? friends.me()?.name ?? '', maxlength: 30, autocomplete: 'given-name', enterkeyhint: 'done', oninput: e => { nameDraft = e.target.value; } }));
@@ -270,7 +272,7 @@ async function sendInvite() {
 function friendsView() {
   const mine = friends.me(), all = friends.list();
   const invite = () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); inviting = await friends.invite(); }); };
-  return [backButton(), h('h1', { class: 'page' }, 'חברים'), all.length > 0 && h('div', { class: 'rows' }, all.map(friendRow)),
+  return [backButton(), h('h1', { class: 'page' }, 'חברים'), all.length > 0 && h('div', { class: 'rows' }, all.map(friendRow)), friends.waiting() > 0 && h('p', { class: 'soon' }, icon('bell'), h('span', {}, waitingText())),
     h('section', { class: 'ask' }, h('h2', {}, inviting ? 'ההזמנה מוכנה' : all.length ? 'להזמין עוד חבר' : 'להזמין חבר'),
       inviting ? [h('p', {}, 'שולחים לחבר את הקישור. ההזמנה טובה לחבר אחד, למשך שבועיים.'), h('b', { class: 'code', dir: 'ltr' }, friends.pretty(inviting)),
         h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: sendInvite }, 'שליחת ההזמנה'), h('button', { class: 'glass', disabled: waiting, onclick: invite }, 'הזמנה לחבר נוסף'))]
@@ -304,7 +306,8 @@ function friendView() {
   const wall = (title, list, line) => list.length > 0 && [h('h2', {}, title, h('small', {}, String(list.length))), h('div', { class: 'wall' }, list.map(x => cardTile(x, open, [line(x), starsOf(x) && [' ', starsOf(x)]].flat(), mark(x))))];
   const s = f.list.filter(x => x.k === 's'), m = f.list.filter(x => x.k === 'm'), recent = f.list.filter(x => x.at).slice(0, 8), both = f.list.filter(has).length;
   return [backButton(), h('div', { class: 'who' }, face(f), h('div', {}, h('h1', { dir: 'auto' }, f.name), h('small', {}, [s.length === 1 ? 'סדרה אחת' : `${s.length} סדרות`, m.length === 1 ? 'סרט אחד' : `${m.length} סרטים`, both && `${both} גם אצלך`].filter(Boolean).join(' · ')))),
-    !f.list.length && h('p', { class: 'note' }, 'עוד אין כאן בחירות. הן יופיעו אחרי שיתווספו סדרות או סרטים.'),
+    h('div', { class: 'shead' }, h('small', {}, `עודכן ${ago(f.at)}, ב-${new Date(f.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`), h('button', { class: 'all', disabled: waiting, onclick: () => attempt(async () => { await meet(3000); }) }, waiting ? 'רגע…' : 'רענון')),
+    !f.list.length && h('section', { class: 'pcard' }, icon('people'), h('div', {}, h('b', {}, 'אתם מחוברים, אבל הרשימה כאן ריקה'), h('small', {}, 'או שעוד לא נוספו סדרות וסרטים, או שהאישור נעשה בדפדפן והסימונים נעשים באפליקציה המותקנת. במקרה כזה שולחים הזמנה חדשה ומאשרים אותה מתוך האפליקציה שבמסך הבית.'))),
     recent.length > 0 && [h('h2', {}, 'נצפה לאחרונה'), h('div', { class: 'rows' }, recent.map(x => h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => open(x) }, poster(x),
       h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, x.name), h('span', {}, lastLine(x)), h('small', {}, ago(x.at), starsOf(x) && ' · ', starsOf(x)))))))],
     wall('סדרות', s, x => x.total && x.seen >= x.total ? 'הכול נצפה' : x.seen ? `${x.seen} מתוך ${x.total}` : 'לא התחילה עדיין'),

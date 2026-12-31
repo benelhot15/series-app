@@ -11,7 +11,8 @@ async function call(path, body = {}) {
   return r.json();
 }
 const mine = (path, more) => { const { id, secret } = me(); return call(path, { id, secret, ...more }); };
-const keep = r => { write('friend-list', r.friends); return r; };
+const keep = r => { write('friend-list', r.friends); if ('waiting' in r) write('friend-waiting', r.waiting); return r; };
+export const waiting = () => read('friend-waiting') || 0; // invitations nobody has accepted yet
 
 export async function name(n) {
   if (me()) { await mine('me', { name: n }); write('friend-me', { ...me(), name: n }); } else write('friend-me', await call('create', { name: n }));
@@ -23,25 +24,27 @@ export const accept = async code => keep(await mine('accept', { code })).id;
 export const remove = async friend => { keep(await mine('remove', { friend })); };
 export async function leave() {
   await mine('leave').catch(e => { if (e.status !== 401) throw e; });
-  for (const k of ['friend-me', 'friend-list', 'friend-sent']) write(k, null);
+  for (const k of ['friend-me', 'friend-list', 'friend-sent', 'friend-waiting']) write(k, null);
 }
 let asked = 0;
-// Fetches the friends, at most twice a minute; returns the names of those who are new, or null when nothing was asked.
-export async function refresh() {
-  if (!me() || Date.now() - asked < 30000) return null;
+// Fetches the friends, at most twice a minute unless asked for by hand; returns the names of those who are new, or null when nothing was asked.
+export async function refresh(soon = 30000) {
+  if (!me() || Date.now() - asked < soon) return null;
   asked = Date.now();
   const had = new Set(list().map(f => f.id));
   return keep(await mine('friends')).friends.filter(f => !had.has(f.id)).map(f => f.name);
 }
 // Sends the list when it differs from what was sent last.
-let busy = false;
+let busy = false, after = null;
 export async function share(snapshot) {
-  if (!me() || busy) return;
+  if (!me()) return;
+  if (busy) { after = snapshot; return; } // the latest one goes out when the current one is done
   const now = JSON.stringify(snapshot);
   if (now === localStorage.getItem('friend-sent')) return;
   busy = true;
   try { await mine('me', { list: snapshot }); if (me()) localStorage.setItem('friend-sent', now); } catch { /* the next change or opening tries again */ }
   busy = false;
+  if (after) { const s = after; after = null; await share(s); }
 }
 export const link = code => new URL('./#friend-' + code, location.href).href;
 export const pretty = code => code.slice(0, 5) + '-' + code.slice(5);

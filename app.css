@@ -116,3 +116,4 @@ html{overflow-x:clip}
 .code{display:block;font-size:30px;letter-spacing:.06em;text-align:center;margin-top:18px;padding:12px;border-radius:14px;background:#ffffff12;-webkit-user-select:all;user-select:all}
 .steps{list-style:decimal;padding-inline-start:22px;margin-top:12px}.steps li{display:list-item;border:0;padding:4px 0}
 .friend .mine{color:var(--hot);letter-spacing:1px}.end{margin-top:40px}
+.me>.pcard{margin-bottom:34px}

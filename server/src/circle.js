@@ -72,7 +72,7 @@ export class Circle {
       this.all('DELETE FROM invites WHERE code = ?', code); // an invitation serves one friend
       return [200, { friends: this.friends(me.id), id: i.person }];
     }
-    if (path === '/f/friends') return [200, { friends: this.friends(me.id) }];
+    if (path === '/f/friends') return [200, { friends: this.friends(me.id), waiting: this.all('SELECT count(*) AS n FROM invites WHERE person = ? AND made > ?', me.id, now - WEEKS)[0].n }];
     if (path === '/f/remove') {
       const other = text(b.friend, 40);
       this.all('DELETE FROM pairs WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)', me.id, other, other, me.id);

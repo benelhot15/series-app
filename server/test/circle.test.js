@@ -21,12 +21,12 @@ test('only an accepted invitation lets two people see each other, and it works o
   await f('me', { ...a, list: [show(1)] });
   assert.deepEqual((await f('friends', b)).friends, []);
   const { code } = await f('invite', a);
-  assert.equal((await f('peek', { code })).name, 'אלון');
+  assert.equal((await f('peek', { code })).name, 'אלון'); assert.equal((await f('friends', a)).waiting, 1);
   assert.equal((await f('accept', { ...a, code })).status, 400);
   const got = await f('accept', { ...b, code: code.slice(0, 5).toLowerCase() + '-' + code.slice(5) });
   assert.equal(got.friends[0].list[0].name, 'Show 1');
   assert.ok(!JSON.stringify(got).includes(a.secret) && !('secret' in got.friends[0]));
-  assert.equal((await f('friends', a)).friends[0].name, 'Bar');
+  const now = await f('friends', a); assert.equal(now.friends[0].name, 'Bar'); assert.equal(now.waiting, 0);
   assert.equal((await f('accept', { ...c, code })).status, 404);
   assert.deepEqual((await f('friends', c)).friends, []);
 });
