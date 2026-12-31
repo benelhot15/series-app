@@ -1,6 +1,8 @@
 {
   "name": "series-notify",
-  "main": "src/index.js",
+  "main": "server/src/index.js",
+  "workers_dev": true,
+  "preview_urls": false,
   "compatibility_date": "2026-10-01",
   "triggers": { "crons": ["*/15 * * * *"] },
   "kv_namespaces": [{ "binding": "DATA" }],
