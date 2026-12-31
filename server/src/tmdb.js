@@ -7,18 +7,45 @@ async function get(env, path, params = {}) {
   if (!r.ok) throw Object.assign(new Error('TMDB ' + r.status), { status: r.status });
   return r.json();
 }
-const card = kind => x => ({ kind, id: x.id, name: x.title || x.name, orig: x.original_title || x.original_name || '', year: (x.release_date || x.first_air_date || '').slice(0, 4), img: x.poster_path || null });
+const card = kind => x => ({ kind, id: x.id, name: x.title || x.name, orig: x.original_title || x.original_name || '', year: (x.release_date || x.first_air_date || '').slice(0, 4), img: x.poster_path || null, release: x.release_date || null });
 const cards = (list, kind, max = 12) => (list?.results || []).filter(x => x.poster_path && !x.adult).slice(0, max).map(card(kind));
 function providers(w) {
   const il = w?.results?.[REGION];
   if (!il) return null;
-  const pick = (...keys) => [...new Map(keys.flatMap(k => il[k] || []).map(p => [p.provider_id, { name: p.provider_name, logo: p.logo_path }])).values()].slice(0, 8);
+  const pick = (...keys) => [...new Map(keys.flatMap(k => il[k] || []).map(p => [p.provider_id, { id: p.provider_id, name: p.provider_name, logo: p.logo_path }])).values()].slice(0, 8);
   return { stream: pick('flatrate', 'free', 'ads'), rent: pick('rent', 'buy'), link: il.link || null };
 }
 const EXTRA = { append_to_response: 'watch/providers,recommendations' };
 
+const day = shift => new Date(Date.now() + shift * 864e5).toISOString().slice(0, 10);
+// One row of suggestions. Everything that reaches TMDB is a number or picked here.
+async function row(env, type, kind, query) {
+  const tv = kind === 'tv', ids = s => (s || '').split(',').filter(x => /^\d{1,6}$/.test(x)).slice(0, 20).join('|');
+  const discover = p => get(env, '/discover/' + kind, { sort_by: 'popularity.desc', include_adult: 'false', ...p });
+  const services = ids(query.get('on')), genre = ids(query.get('genre'));
+  if (type === 'new' && services) return discover({ watch_region: REGION, with_watch_providers: services, with_watch_monetization_types: 'flatrate|free|ads',
+    ...(tv ? { 'air_date.gte': day(-60), 'air_date.lte': day(0), 'vote_count.gte': 5 } : { 'primary_release_date.gte': day(-365), 'primary_release_date.lte': day(0) }) });
+  if (type === 'top') return get(env, `/${kind}/top_rated`);
+  if (type === 'israel') return discover(tv ? { with_origin_country: REGION } : { with_original_language: 'he' });
+  if (type === 'genre' && genre) return discover({ with_genres: genre, 'vote_count.gte': 150 });
+  if (type === 'cinema' && !tv) return get(env, '/movie/now_playing', { region: REGION });
+  if (type === 'soon' && !tv) {
+    const r = await discover({ region: REGION, with_release_type: '2|3', 'release_date.gte': day(1), 'release_date.lte': day(120) });
+    return { results: r.results.filter(x => x.release_date >= day(1)) };
+  }
+  return null;
+}
+
 export async function tmdb(path, query, env) {
   let m;
+  if ((m = path.match(/^\/t\/row\/([a-z]+)\/(tv|movie)$/))) {
+    const r = await row(env, m[1], m[2], query);
+    return r && { list: cards(r, m[2], 20) };
+  }
+  if (path === '/t/services') {
+    const r = await get(env, '/watch/providers/tv', { watch_region: REGION });
+    return { list: r.results.sort((a, b) => (a.display_priorities?.[REGION] ?? 999) - (b.display_priorities?.[REGION] ?? 999)).slice(0, 30).map(p => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path })) };
+  }
   if (path === '/t/search') {
     const q = (query.get('q') || '').trim().slice(0, 100);
     if (q.length < 2) return { movies: [], shows: [] };

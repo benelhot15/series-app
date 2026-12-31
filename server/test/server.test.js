@@ -68,8 +68,17 @@ test('TMDB: key stays on the server, only known paths, IL providers', async () =
   const seen = []; globalThis.fetch = async (u, o) => { u = new URL(u); seen.push(u); return Response.json(u.pathname.includes('/find/') ? { tv_results: [{ id: 5 }] } : { id: 5, name: 'א', poster_path: '/p.jpg', overview: 'x', 'watch/providers': { results: { IL: { flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }], ads: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }] }, US: { flatrate: [{ provider_id: 1, provider_name: 'Hulu' }] } } } }); };
   const e = { ...env(), TMDB_KEY: 'k'.repeat(32) }, go = p => handle(new Request('https://x.dev' + p, { headers: { origin: ORIGIN } }), e);
   const r = await go('/t/show?imdb=tt1234567'), t = await r.text();
-  assert.ok(!t.includes('kkkk')); assert.deepEqual(JSON.parse(t).providers.stream, [{ name: 'Netflix', logo: '/n.jpg' }]);
+  assert.ok(!t.includes('kkkk')); assert.deepEqual(JSON.parse(t).providers.stream, [{ id: 8, name: 'Netflix', logo: '/n.jpg' }]);
   assert.equal(seen[0].searchParams.get('api_key'), e.TMDB_KEY);
   const n = seen.length; assert.equal((await go('/t/account')).status, 404); assert.equal((await go('/t/show?imdb=../x')).status, 200); assert.equal(seen.length, n);
   assert.equal((await handle(new Request('https://x.dev/t/trending'), e)).status, 403);
+});
+
+test('rows: only numbers reach TMDB, unknown rows are refused', async () => {
+  const seen = []; globalThis.fetch = async u => { seen.push(new URL(u)); return Response.json({ results: [{ id: 1, title: 'x', poster_path: '/p', release_date: '2000-01-01' }] }); };
+  const e = { ...env(), TMDB_KEY: 'k'.repeat(32) }, go = async p => { const r = await handle(new Request('https://x.dev' + p, { headers: { origin: ORIGIN } }), e); return [r.status, await r.json()]; };
+  assert.equal((await go('/t/row/new/tv?on=8,337,x%26y'))[1].list.length, 1);
+  assert.equal(seen[0].searchParams.get('with_watch_providers'), '8|337');
+  assert.deepEqual((await go('/t/row/soon/movie'))[1].list, []);
+  for (const p of ['new/tv', 'cinema/tv', 'other/tv']) assert.equal((await go('/t/row/' + p))[0], 404);
 });
