@@ -25,7 +25,8 @@ function h(tag, props = {}, ...kids) {
 }
 const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', back: '<path d="M9 5l7 7-7 7"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5"/>', close: '<path d="M7 7l10 10M17 7L7 17"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
   bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 21h4"/>',
 };
@@ -214,7 +215,7 @@ function meView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 8.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 9.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 const hits = () => {
@@ -233,7 +234,7 @@ const hits = () => {
 };
 const drawHits = () => $('hits')?.replaceChildren(...[segment(), hits()].flat().filter(Boolean));
 function onType(e) {
-  query = e.target.value; clearTimeout(timer); const mine = ++token, q = query.trim();
+  query = e.target.value; $('clear').hidden = !query; clearTimeout(timer); const mine = ++token, q = query.trim();
   searchError = false;
   if (q.length < 2) { results = films = null; searching = false; return drawHits(); }
   timer = setTimeout(async () => {
@@ -248,7 +249,8 @@ function onType(e) {
   }, L.isHebrew(q) ? 600 : 350);
 }
 const searchView = () => [h('h1', { class: 'page' }, 'חיפוש'),
-  h('label', { class: 'field' }, icon('search'), h('input', { id: 'q', type: 'search', dir: 'auto', placeholder: 'סדרה או סרט', 'aria-label': 'חיפוש סדרה או סרט', value: query, autocomplete: 'off', oninput: onType })),
+  h('label', { class: 'field' }, icon('search'), h('input', { id: 'q', type: 'search', dir: 'auto', placeholder: 'סדרה או סרט', 'aria-label': 'חיפוש סדרה או סרט', value: query, autocomplete: 'off', oninput: onType }),
+    h('button', { id: 'clear', type: 'button', 'aria-label': 'מחיקת החיפוש', hidden: !query, onclick: () => { const q = $('q'); q.value = ''; onType({ target: q }); q.focus(); } }, h('span', {}, icon('close')))),
   h('div', { id: 'hits', 'aria-live': 'polite' }, segment(), hits())];
 
 // Movies
@@ -294,6 +296,8 @@ async function openTv(c, btn) {
 const out = m => !m.release || Date.parse(m.release) <= Date.now();
 const segment = () => tmdb.on && h('div', { class: 'seg', role: 'group', 'aria-label': 'סוג' }, [['shows', 'סדרות'], ['movies', 'סרטים']].map(([k, t]) =>
   h('button', { 'aria-pressed': String(kind === k), onclick: () => { kind = k; if (view === 'search') drawHits(); else render(); } }, t)));
+// Two taps: the button asks, the message confirms. After that it can still be undone.
+const removeButton = (name, act) => h('button', { class: 'back remove', 'aria-label': 'הסרה מהרשימה', onclick: () => toast(`להסיר את ${name} מהרשימה?`, 'הסרה', act) }, icon('trash'));
 const backButton = () => h('button', { class: 'back', 'aria-label': 'חזרה', onclick: back }, icon('back'));
 const cardTile = (c, open, line, badge) => h('button', { class: 'tile', onclick: e => open(c, e.currentTarget) }, h('span', { class: 'frame' }, poster(c), badge), h('strong', { dir: 'auto' }, c.name), h('small', {}, line ?? c.year));
 const showMovie = c => openMovie(c.id);
@@ -308,7 +312,7 @@ function movieView() {
   if (!m) return [backButton(), h('p', { class: 'note' }, 'טוען…')];
   const time = m.runtime && (m.runtime < 60 ? `${m.runtime} דקות` : `${Math.floor(m.runtime / 60)}:${String(m.runtime % 60).padStart(2, '0')} שעות`);
   const seen = e => mine ? editMovie(m.id, { watched: Date.now() }, 'הסרט סומן כנצפה') : addMovie(m.id, { watched: Date.now() }, e.currentTarget);
-  return [backButton(), mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדף', 'aria-pressed': String(!!mine.fav), onclick: () => editMovie(m.id, { fav: !mine.fav }) }, icon('heart')),
+  return [backButton(), mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדף', 'aria-pressed': String(!!mine.fav), onclick: () => editMovie(m.id, { fav: !mine.fav }) }, icon('heart')), mine && removeButton(m.name, () => removeMovie(movies.get(m.id))),
     h('section', { class: 'hero' }, backdrop(m), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, m.name), m.orig && m.orig !== m.name && h('p', { class: 'ep' }, h('bdi', {}, m.orig)),
       h('p', { class: 'ep' }, [m.year, time, m.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · ')),
       h('div', { class: 'acts' }, mine?.watched ? h('button', { class: 'glass', onclick: () => editMovie(m.id, { watched: 0 }, 'הסימון הוסר') }, icon('check'), 'נצפה')
@@ -316,8 +320,7 @@ function movieView() {
     !out(m) && h('p', { class: 'soon' }, icon('bell'), h('span', {}, h('b', {}, release(m.release)))),
     mine?.watched > 0 && h('div', { class: 'rate' }, h('span', {}, mine.rate ? 'הדירוג שלי' : 'מה דעתך על הסרט?'), stars(mine.rate || 0, 'דירוג הסרט', n => editMovie(m.id, { rate: n }))),
     m.about && h('p', { class: 'plot', dir: 'auto' }, m.about),
-    m.genres && watchOn(m.providers), rail('סרטים דומים', m.more, showMovie),
-    mine && h('button', { class: 'remove', onclick: () => removeMovie(mine) }, 'הסרה מהרשימה')];
+    m.genres && watchOn(m.providers), rail('סרטים דומים', m.more, showMovie)];
 }
 function moviesView() {
   const all = [...movies.values()].sort((a, b) => b.added - a.added), want = all.filter(m => !m.watched), seen = all.filter(m => m.watched).sort((a, b) => b.watched - a.watched);
@@ -381,7 +384,7 @@ function showView() {
   openSeason ??= (p.next || p.upcoming || s.eps.at(-1))?.s ?? null;
   const eps = s.eps.filter(e => e.s === openSeason), aired = eps.filter(e => p.aired.has(e.id));
   const all = aired.length > 0 && aired.every(e => full.watched[e.id]);
-  return [close, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')),
+  return [close, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')), mine && removeButton(s.name, () => remove(shows.get(s.id))),
     h('section', { class: 'hero' }, backdrop(s), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, s.name), x?.name && x.name !== s.name && h('p', { class: 'ep' }, x.name),
       h('p', { class: 'ep' }, [s.year, s.where].filter(Boolean).join(' · ')),
       mine ? [bar(p), h('small', {}, `${p.seen} מתוך ${p.total} פרקים`)] : h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: e => add(s.id, e.currentTarget) }, icon('plus'), 'הוספה לרשימה')))),
@@ -400,8 +403,7 @@ function showView() {
         mine && ok && h('button', { class: 'round tick' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': `${code(e)} נצפה`, onclick: () => setMarks(s.id, [e.id], !on) }, icon('check')),
         wide && h('div', { class: 'more' }, h('small', {}, on ? `סומן ב-${date(full.watched[e.id])}` : 'מה דעתך על הפרק?'), stars(mark, `דירוג ${code(e)}`, n => rateEp(s.id, e.id, n))));
     })),
-    x && rail('אולי יעניין אותך', x.more, openTv),
-    mine && h('button', { class: 'remove', onclick: () => remove(mine) }, 'הסרה מהרשימה')];
+    x && rail('אולי יעניין אותך', x.more, openTv)];
 }
 
 function backup() {

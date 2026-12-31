@@ -53,7 +53,6 @@ em{position:absolute;inset-block-start:9px;inset-inline-start:9px;font-style:nor
 ol{list-style:none;margin:4px 0 0;padding:0}li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
 .still{flex:none;width:112px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--card);display:grid;place-items:center}.still img{width:100%;height:100%;object-fit:cover}.still b{font-size:24px;color:var(--dim)}
 li .txt strong{font-size:16px}.seen .still{opacity:.45}.seen strong{color:var(--dim)}
-.remove{display:block;margin:30px auto 0;color:var(--dim)}
 
 .empty{text-align:center;padding:calc(12vh + env(safe-area-inset-top)) 0 20px}.empty h2{font-size:32px;font-weight:800;letter-spacing:-.02em;margin:34px 0 8px}.empty p{color:var(--dim);max-width:30ch;margin:0 auto 24px}
 .fan{height:210px;position:relative;width:140px;margin:auto}.fan i{position:absolute;inset:0;border-radius:22px;background:#4a3038;transform:rotate(14deg) translateX(34px)}.fan i+i{background:#8a4350;transform:rotate(5deg) translateX(14px)}.fan i+i+i{background:var(--grad);transform:rotate(-5deg);display:grid;place-items:center}.fan svg{width:70px;height:70px}
@@ -70,7 +69,7 @@ nav button{flex:1;height:56px;border-radius:99px;color:var(--dim);font-size:13px
 .hero h1{font-size:clamp(28px,7.5vw,44px);letter-spacing:-.02em;line-height:1.1}
 .hero::before{inset:40% 0 0;background:linear-gradient(#12101100,#121011eb 45%,#121011)}
 .ep bdi{margin:0}.n{color:var(--dim);margin-inline-end:9px}
-#q::-webkit-search-cancel-button{margin-inline:10px}
+#q::-webkit-search-cancel-button{display:none}
 .when{color:var(--hot);font-weight:600}.future .still{opacity:.7}
 h2 small{font-weight:400;margin-inline-start:10px}
 .pcard{display:flex;gap:14px;background:var(--card);border-radius:20px;padding:18px;margin-bottom:8px}.pcard>svg{color:var(--hot)}.pcard b,.pcard small{display:block}.pcard .acts{margin:14px 0 0}.pcard .acts button{min-height:46px;padding:0 20px}
@@ -97,3 +96,5 @@ nav{max-width:440px}
 .under{position:fixed;inset:0;overflow:hidden;z-index:0}.under main{filter:brightness(.6)}
 .swiping #main{z-index:1;background:var(--bg);min-height:100vh;box-shadow:0 0 40px #000}
 html{overflow-x:clip}
+.remove{inset-inline:auto 72px}.remove svg{width:22px;height:22px}
+#clear{flex:none;width:44px;margin-inline-end:-10px;display:grid;place-items:center}#clear span{width:26px;height:26px;border-radius:50%;background:#ffffff2b;color:var(--ink);display:grid;place-items:center}#clear svg{width:16px;height:16px;stroke-width:2.6}
