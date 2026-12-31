@@ -216,7 +216,7 @@ function meView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 11.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 12.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 const hits = () => {
@@ -367,17 +367,28 @@ function feed(key, title, load, tv = kind !== 'movies') {
 }
 const feedTile = f => c => cardTile(c, f.tv ? openTv : showMovie, c.release && Date.parse(c.release) > Date.now() ? date(c.release) : null);
 const ghosts = n => Array.from({ length: n }, () => h('div', { class: 'tile', 'aria-hidden': 'true' }, h('span', { class: 'frame ghost' })));
+// Runs once when the element comes near the screen, so that rows further down cost nothing until then.
+const nearby = new WeakMap();
+const sight = new IntersectionObserver(all => { for (const e of all) if (e.isIntersecting) { sight.unobserve(e.target); nearby.get(e.target)?.(); } }, { rootMargin: '500px 0px' });
+const whenNear = (el, act) => { nearby.set(el, act); sight.observe(el); };
 function lane(f, side) {
   const rail = h('div', { class: 'rail' }), box = h('section', { class: 'lane' },
     h('div', { class: 'lhead' }, h('h2', {}, h('button', { onclick: () => enter('browse', f.key) }, h('span', {}, f.title), icon('back'))), side), rail);
+  if (f.page && !f.more && !f.shown().length) return null;
+  const tail = ghosts(2);
   let drawn = 0;
-  const draw = () => { const l = f.shown(); rail.querySelectorAll('.ghost').forEach(g => g.parentNode.remove()); rail.append(...l.slice(drawn).map(feedTile(f))); drawn = l.length; if (f.more) rail.append(...ghosts(2)); };
-  const grow = count => f.fill(count).then(() => { draw(); if (!drawn) box.remove(); }, () => { if (!drawn) box.remove(); });
-  if (f.page) draw(); else rail.append(...ghosts(4));
-  if (f.shown().length < 8) grow(8);
+  // Draws up to `count` tiles; the rest wait until the row is scrolled.
+  const draw = count => { const l = f.shown().slice(0, count); tail.forEach(g => g.remove()); if (!drawn) rail.replaceChildren(); rail.append(...l.slice(drawn).map(feedTile(f))); drawn = Math.max(drawn, l.length); if (f.more || f.shown().length > drawn) rail.append(...tail); };
+  const grow = count => (f.page && f.shown().length >= count ? Promise.resolve() : f.fill(count)).then(() => { draw(count); if (!drawn) box.remove(); }, () => { if (!drawn) box.remove(); });
+  rail.append(...ghosts(3));
+  whenNear(box, () => { if (f.page) draw(6); if (drawn < 6) grow(6); });
+  let busy = false;
   // In a Hebrew page scrollLeft runs from 0 down to a negative end.
-  rail.addEventListener('scroll', () => { if (f.more && !f.busy && rail.scrollWidth - rail.clientWidth - Math.abs(rail.scrollLeft) < 500) grow(drawn + 10); }, { passive: true });
-  return f.page && !drawn && !f.more ? null : box;
+  rail.addEventListener('scroll', () => {
+    if (busy || !drawn || !(f.more || f.shown().length > drawn) || rail.scrollWidth - rail.clientWidth - Math.abs(rail.scrollLeft) > 500) return;
+    busy = true; grow(drawn + 8).finally(() => { busy = false; });
+  }, { passive: true });
+  return box;
 }
 let watcher = null;
 function browseView() {
