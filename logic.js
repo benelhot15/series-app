@@ -68,6 +68,16 @@ export function sections(shows, now) {
   };
 }
 
+// Dated episodes from today on, grouped by local day.
+export function calendar(shows, now, max = 120) {
+  const start = new Date(now); start.setHours(0, 0, 0, 0);
+  const all = shows.flatMap(show => show.eps.filter(e => e.at && Date.parse(e.at) >= start).map(ep => ({ show, ep })))
+    .sort((a, b) => Date.parse(a.ep.at) - Date.parse(b.ep.at) || a.show.id - b.show.id || a.ep.n - b.ep.n).slice(0, max);
+  const days = new Map();
+  for (const x of all) { const k = new Date(x.ep.at).toDateString(); days.set(k, [...days.get(k) || [], x]); }
+  return [...days.values()];
+}
+
 export function readBackup(text) {
   const d = JSON.parse(text);
   if (d?.app !== 'series-tracker' || !Array.isArray(d.shows)) throw new Error('not a backup');

@@ -72,3 +72,5 @@ nav button{flex:1;height:56px;border-radius:99px;color:var(--dim);font-size:13px
 .ep bdi{margin:0}.n{color:var(--dim);margin-inline-end:9px}
 #q::-webkit-search-cancel-button{margin-inline:10px}
 .when{color:var(--hot);font-weight:600}.future .still{opacity:.7}
+h2 small{font-weight:400;margin-inline-start:10px}
+.pcard{display:flex;gap:14px;background:var(--card);border-radius:20px;padding:18px;margin-bottom:8px}.pcard>svg{color:var(--hot)}.pcard b,.pcard small{display:block}.pcard .acts{margin:14px 0 0}.pcard .acts button{min-height:46px;padding:0 20px}

@@ -58,3 +58,7 @@ test('localTitles: spelling, leading ה, typing in progress', async () => {
   assert.ok(NAMES.every(n => n.length === 2 && n[0] && n[1]));
 });
 test('accents do not break an exact match', () => assert.equal(L.mergeHits([], ['Berlin'], [[{ id: 1, name: 'x' }, { id: 2, name: 'Berlín' }]])[0].id, 2));
+test('calendar: today on, grouped by day, undated left out', () => {
+  const d = L.calendar([show([ep(1, 1, 1, '2026-05-01T12:00:00Z'), ep(2, 1, 2, '2026-06-01T10:00:00Z'), ep(3, 1, 3, '2026-06-03T12:00:00Z'), ep(4, 1, 4, null)]), show([ep(9, 1, 1, '2026-06-03T11:00:00Z')], {}, { id: 2 })], now);
+  assert.deepEqual(d.map(x => x.map(y => y.ep.id)), [[2], [9, 3]]);
+});

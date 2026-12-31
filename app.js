@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import * as api from './api.js';
 import * as store from './store.js';
+import * as push from './push.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -64,7 +65,10 @@ function toast(text, label, act) {
 }
 function save(s) {
   try { store.put(s); } catch { toast('האחסון במכשיר מלא, השינוי לא נשמר'); return false; }
-  shows.set(s.id, s); return true;
+  const isNew = !shows.has(s.id);
+  shows.set(s.id, s);
+  if (isNew) push.sync([...shows.values()]);
+  return true;
 }
 function setMarks(id, ids, on) {
   const s = shows.get(id);
@@ -87,7 +91,7 @@ async function add(id, btn) {
   render();
 }
 function remove(s) {
-  store.drop(s.id); shows.delete(s.id); go('shows');
+  store.drop(s.id); shows.delete(s.id); push.sync([...shows.values()]); go('shows');
   toast(`${s.name} הוסרה מהרשימה`, 'ביטול', () => { save(s); render(); });
 }
 function go(v, id = null) {
@@ -131,6 +135,31 @@ function watchView() {
   if (s.fresh.length) out.push(h('h2', {}, 'עוד לא התחלת'), h('div', { class: 'rail' }, s.fresh.map(({ show, p }) => tile(show, p.total === 1 ? 'פרק אחד' : `${p.total} פרקים`))));
   return out;
 }
+let busy = false;
+async function pushAct(act, ok, bad) {
+  busy = true; render();
+  try { if (await act() !== false && ok) toast(ok); } catch { toast(bad); }
+  busy = false; render();
+}
+function pushCard() {
+  const st = push.state(), box = (title, text, ...acts) => h('section', { class: 'pcard' }, icon('bell'), h('div', {}, h('b', {}, title), h('small', {}, text), acts.length > 0 && h('div', { class: 'acts' }, acts)));
+  const net = 'זה לא הצליח. כדאי לבדוק את החיבור ולנסות שוב';
+  return {
+    install: () => box('רוצה התראה כשיוצא פרק?', 'באייפון זה עובד רק כשפותחים את האפליקציה מהאייקון במסך הבית.'),
+    none: () => box('אין כאן התראות', 'הדפדפן הזה לא תומך בהתראות. באייפון צריך iOS 16.4 ומעלה.'),
+    denied: () => box('ההתראות חסומות', 'אפשר לאשר אותן בהגדרות המכשיר, תחת התראות, "הפרק הבא".'),
+    off: () => box('רוצה התראה כשיוצא פרק?', 'על כל סדרה ברשימה, בין 9:00 ל-23:00.', h('button', { class: 'cta', disabled: busy, onclick: () => pushAct(() => push.enable([...shows.values()]), 'ההתראות הופעלו', net) }, busy ? 'מפעיל…' : 'הפעלת התראות')),
+    on: () => box('ההתראות פועלות', 'פרק שיוצא בלילה יחכה לשעה 9:00.', h('button', { class: 'glass', disabled: busy, onclick: () => pushAct(push.trial, 'התראת ניסיון בדרך', net) }, 'התראת ניסיון'), h('button', { class: 'glass', disabled: busy, onclick: () => pushAct(push.disable, 'ההתראות כובו', net) }, 'כיבוי')),
+  }[st]?.();
+}
+function calendarView() {
+  const days = L.calendar([...shows.values()], Date.now());
+  const day = at => { const u = until(at), d = new Date(at).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }); return ['היום', 'מחר'].includes(u) ? [u, d] : [d, u.startsWith('בעוד') ? u : '']; };
+  return [h('h1', { class: 'page' }, 'לוח פרקים'), pushCard(),
+    !days.length && h('p', { class: 'note' }, shows.size ? 'לסדרות שברשימה עוד לא פורסמו תאריכים של פרקים חדשים.' : 'כאן יופיעו הפרקים הקרובים של הסדרות שברשימה.'),
+    days.flatMap(list => { const [a, b] = day(list[0].ep.at); return [h('h2', {}, a, b && h('small', {}, b)), h('div', { class: 'rows' }, list.map(({ show, ep }) =>
+      h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => openShow(show.id) }, poster(show), h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, show.name), h('span', {}, code(ep)), ep.t && ep.t !== 'TBA' && h('small', {}, h('bdi', {}, ep.t)))))))]; })];
+}
 function showsView() {
   const out = [h('h1', { class: 'page' }, 'הסדרות שלי')];
   if (!shows.size) out.push(empty('הרשימה ריקה', 'כל סדרה שתתווסף תופיע כאן.', 'חיפוש סדרה', () => go('search')));
@@ -143,7 +172,7 @@ function showsView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה. גרסה 3.')));
+    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה. גרסה 4.')));
   return out;
 }
 const hits = () => {
@@ -219,7 +248,7 @@ $('file').addEventListener('change', async e => {
 });
 
 function render() {
-  const made = { watch: watchView, shows: showsView, search: searchView, show: showView }[view]();
+  const made = { watch: watchView, shows: showsView, calendar: calendarView, search: searchView, show: showView }[view]();
   main.replaceChildren(...made.flat().filter(Boolean));
   main.className = view;
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
@@ -245,6 +274,11 @@ async function update() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view !== 'search') render(); update(); } });
 render(); update();
+function follow(id) { if (shows.has(id)) openShow(id); else go('calendar'); }
+const at = location.hash.match(/^#(?:show-(\d+)|calendar)$/);
+if (at) { history.replaceState(null, '', './'); follow(Number(at[1])); }
+navigator.serviceWorker?.addEventListener('message', e => { if ('open' in (e.data || {})) follow(e.data.open); });
+push.sync([...shows.values()]);
 // A new version takes over by itself, except on the very first visit.
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
 navigator.serviceWorker?.register('./sw.js').catch(() => {});

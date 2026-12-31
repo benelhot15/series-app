@@ -1,0 +1,8 @@
+{
+  "name": "series-notify",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "kv_namespaces": [{ "binding": "DATA" }],
+  "vars": { "ORIGIN": "https://benelhot15.github.io" }
+}
