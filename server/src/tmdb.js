@@ -7,7 +7,7 @@ async function get(env, path, params = {}) {
   if (!r.ok) throw Object.assign(new Error('TMDB ' + r.status), { status: r.status });
   return r.json();
 }
-const card = kind => x => ({ kind, id: x.id, name: x.title || x.name, orig: x.original_title || x.original_name || '', year: (x.release_date || x.first_air_date || '').slice(0, 4), img: x.poster_path || null, release: x.release_date || null });
+const card = kind => x => ({ kind, id: x.id, name: x.title || x.name, orig: x.original_title || x.original_name || '', year: (x.release_date || x.first_air_date || '').slice(0, 4), img: x.poster_path || null, release: x.release_date || null, g: x.genre_ids || [] });
 const cards = (list, kind, max = 12) => (list?.results || []).filter(x => x.poster_path && !x.adult).slice(0, max).map(card(kind));
 function providers(w) {
   const il = w?.results?.[REGION];
@@ -18,23 +18,35 @@ function providers(w) {
 const EXTRA = { append_to_response: 'watch/providers,recommendations' };
 
 const day = shift => new Date(Date.now() + shift * 864e5).toISOString().slice(0, 10);
-// One row of suggestions. Everything that reaches TMDB is a number or picked here.
+const PAGES = 25;
+// One page of a row. Everything that reaches TMDB is a number or picked here.
 async function row(env, type, kind, query) {
-  const tv = kind === 'tv', ids = s => (s || '').split(',').filter(x => /^\d{1,6}$/.test(x)).slice(0, 20).join('|');
-  const discover = p => get(env, '/discover/' + kind, { sort_by: 'popularity.desc', include_adult: 'false', ...p });
-  const services = ids(query.get('on')), genre = ids(query.get('genre'));
-  if (type === 'new' && services) return discover({ watch_region: REGION, with_watch_providers: services, with_watch_monetization_types: 'flatrate|free|ads',
-    ...(tv ? { 'first_air_date.gte': day(-365), 'first_air_date.lte': day(0), 'vote_count.gte': 5 } : { 'primary_release_date.gte': day(-365), 'primary_release_date.lte': day(0) }) });
-  if (type === 'top') return discover({ sort_by: 'vote_average.desc', 'vote_count.gte': tv ? 2500 : 8000 });
-  if (type === 'israel') return discover(tv ? { with_origin_country: REGION } : { with_original_language: 'he' });
-  if (type === 'genre' && genre) return discover({ with_genres: genre, 'vote_count.gte': 150 });
+  const tv = kind === 'tv', ids = s => (s || '').split(',').filter(x => /^\d{1,9}$/.test(x)).slice(0, 20).join('|');
+  const page = Math.min(Math.max(parseInt(query.get('page')) || 1, 1), PAGES);
+  const discover = (p, n = page) => get(env, '/discover/' + kind, { sort_by: 'popularity.desc', include_adult: 'false', page: n, ...p });
+  const trend = (span, n) => get(env, `/trending/${kind}/${span}`, { page: n });
+  const services = ids(query.get('on')), genre = ids(query.get('genre')), id = ids(query.get('id'));
+  const on = { watch_region: REGION, with_watch_providers: services, with_watch_monetization_types: 'flatrate|free|ads' };
+  const since = n => tv ? { 'air_date.gte': day(-n), 'air_date.lte': day(0) } : { 'primary_release_date.gte': day(-n), 'primary_release_date.lte': day(0) };
+  // Page 1 holds what is hot now, the pages after it everything else, most popular first.
+  const hotFirst = async (hot, rest) => page === 1 ? { results: (await hot()).results, total_pages: PAGES } : discover(rest, page - 1);
+  if (type === 'day' || type === 'week') return trend(type, page);
+  if (type === 'like' && id && !id.includes('|')) return get(env, `/${kind}/${id}/recommendations`, { page });
+  if (type === 'hot' && services) return hotFirst(() => discover({ ...on, ...since(tv ? 45 : 365) }), on);
+  if (type === 'new' && services) return discover({ ...on, ...(tv ? { 'first_air_date.gte': day(-270), 'first_air_date.lte': day(0), 'vote_count.gte': 5 } : since(270)) });
+  if (type === 'top') return discover({ sort_by: 'vote_average.desc', 'vote_count.gte': tv ? 1500 : 5000 });
+  if (type === 'israel') { const il = tv ? { with_origin_country: REGION } : { with_original_language: 'he' }; return hotFirst(() => discover({ ...il, ...since(400) }, 1), il); }
+  if (type === 'genre' && genre) return hotFirst(async () => {
+    const all = await Promise.all([1, 2, 3, 4, 5, 6].map(n => trend('week', n)));
+    return { results: all.flatMap(r => r.results).filter(x => x.genre_ids?.includes(Number(genre))) };
+  }, { with_genres: genre, 'vote_count.gte': 100 });
   if (type === 'cinema' && !tv) {
-    const r = await get(env, '/movie/now_playing', { region: REGION });
-    return { results: r.results.filter(x => x.release_date >= day(-120)) }; // old films shown again are left out
+    const r = await get(env, '/movie/now_playing', { region: REGION, page });
+    return { ...r, results: r.results.filter(x => x.release_date >= day(-120)) }; // old films shown again are left out
   }
   if (type === 'soon' && !tv) {
-    const r = await discover({ region: REGION, with_release_type: '2|3', 'release_date.gte': day(1), 'release_date.lte': day(120) });
-    return { results: r.results.filter(x => x.release_date >= day(1)) };
+    const r = await discover({ region: REGION, with_release_type: '2|3', 'release_date.gte': day(1), 'release_date.lte': day(180) });
+    return { ...r, results: r.results.filter(x => x.release_date >= day(1)) };
   }
   return null;
 }
@@ -43,7 +55,8 @@ export async function tmdb(path, query, env) {
   let m;
   if ((m = path.match(/^\/t\/row\/([a-z]+)\/(tv|movie)$/))) {
     const r = await row(env, m[1], m[2], query);
-    return r && { list: cards(r, m[2], 20) };
+    const page = parseInt(query.get('page')) || 1;
+    return r && { list: cards(r, m[2], 60), more: page < Math.min(r.total_pages || 1, PAGES) };
   }
   if (path === '/t/services') {
     const r = await get(env, '/watch/providers/tv', { watch_region: REGION });

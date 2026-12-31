@@ -80,5 +80,12 @@ test('rows: only numbers reach TMDB, unknown rows are refused', async () => {
   assert.equal((await go('/t/row/new/tv?on=8,337,x%26y'))[1].list.length, 1);
   assert.equal(seen[0].searchParams.get('with_watch_providers'), '8|337');
   assert.deepEqual((await go('/t/row/soon/movie'))[1].list, []);
-  for (const p of ['new/tv', 'cinema/tv', 'other/tv']) assert.equal((await go('/t/row/' + p))[0], 404);
+  for (const p of ['new/tv', 'cinema/tv', 'other/tv', 'like/tv?id=1,2', 'like/tv?id=../x']) assert.equal((await go('/t/row/' + p))[0], 404);
+});
+
+test('genre: hot ones first, then the rest', async () => {
+  const seen = []; globalThis.fetch = async u => { u = new URL(u); seen.push(u.pathname + '?' + u.searchParams.get('page')); return Response.json({ total_pages: 9, results: [{ id: 1, name: 'x', poster_path: '/p', genre_ids: [80] }, { id: 2, name: 'y', poster_path: '/p', genre_ids: [35] }] }); };
+  const e = { ...env(), TMDB_KEY: 'k'.repeat(32) }, go = async p => (await handle(new Request('https://x.dev/t/row/genre/tv?genre=80&page=' + p, { headers: { origin: ORIGIN } }), e)).json();
+  const a = await go(1); assert.ok(a.more && a.list.every(c => c.id === 1)); seen.length = 0;
+  await go(2); assert.deepEqual(seen, ['/3/discover/tv?1']);
 });
