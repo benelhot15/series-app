@@ -5,6 +5,9 @@ const write = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) :
 export const me = () => read('friend-me');
 export const list = () => read('friend-list') || [];
 export const on = !!PUSH;
+// One's own picture stays on this phone until one shares with friends.
+export const photo = () => read('friend-photo');
+export const setPhoto = p => write('friend-photo', p);
 async function call(path, body = {}) {
   const r = await fetch(PUSH + '/f/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), body: JSON.stringify(body) });
   if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
@@ -18,13 +21,13 @@ export async function name(n) {
   if (me()) { await mine('me', { name: n }); write('friend-me', { ...me(), name: n }); } else write('friend-me', await call('create', { name: n }));
 }
 export const restore = f => write('friend-me', { id: f.id, secret: f.secret, name: f.name });
-export const peek = async code => (await call('peek', { code })).name;
+export const peek = code => call('peek', { code });
 export const invite = async () => (await mine('invite')).code;
 export const accept = async code => keep(await mine('accept', { code })).id;
 export const remove = async friend => { keep(await mine('remove', { friend })); };
 export async function leave() {
   await mine('leave').catch(e => { if (e.status !== 401) throw e; });
-  for (const k of ['friend-me', 'friend-list', 'friend-sent', 'friend-waiting']) write(k, null);
+  for (const k of ['friend-me', 'friend-list', 'friend-sent', 'friend-waiting', 'friend-photo-sent']) write(k, null);
 }
 let asked = 0;
 // Fetches the friends, at most twice a minute unless asked for by hand; returns the names of those who are new, or null when nothing was asked.
@@ -39,10 +42,12 @@ let busy = false, after = null;
 export async function share(snapshot) {
   if (!me()) return;
   if (busy) { after = snapshot; return; } // the latest one goes out when the current one is done
-  const now = JSON.stringify(snapshot);
-  if (now === localStorage.getItem('friend-sent')) return;
+  const now = JSON.stringify(snapshot), pic = photo(), body = {};
+  if (now !== localStorage.getItem('friend-sent')) body.list = snapshot;
+  if (pic !== read('friend-photo-sent')) body.photo = pic || '';
+  if (!Object.keys(body).length) return;
   busy = true;
-  try { await mine('me', { list: snapshot }); if (me()) localStorage.setItem('friend-sent', now); } catch { /* the next change or opening tries again */ }
+  try { await mine('me', body); if (me()) { localStorage.setItem('friend-sent', now); write('friend-photo-sent', pic); } } catch { /* the next change or opening tries again */ }
   busy = false;
   if (after) { const s = after; after = null; await share(s); }
 }

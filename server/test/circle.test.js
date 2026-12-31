@@ -54,3 +54,12 @@ test('invitations run out; odd input is cleaned; other sites are refused', async
   assert.equal((await f('create', { name: 'Z' }, 'https://evil.example')).status, 403);
   assert.equal((await f('nothing', a)).status, 404); assert.equal((await f('peek', {})).status, 404);
 });
+
+test('a photo reaches friends and the invited; anything but a small JPEG is dropped', async () => {
+  const f = caller(circleEnv()), a = await f('create', { name: 'A' }), b = await f('create', { name: 'B' }), ok = 'data:image/jpeg;base64,/9j/AAAA', { code } = await f('invite', a);
+  await f('me', { ...a, photo: ok });
+  assert.equal((await f('peek', { code })).photo, ok);
+  assert.equal((await f('accept', { ...b, code })).friends[0].photo, ok);
+  await f('me', { ...a, list: [] }); assert.equal((await f('friends', b)).friends[0].photo, ok);
+  for (const bad of ['', 'https://x.example/a.jpg', 'data:image/svg+xml;base64,/9j/AA', ok + 'A'.repeat(60000), 5]) { await f('me', { ...a, photo: ok }); await f('me', { ...a, photo: bad }); assert.equal((await f('friends', b)).friends[0].photo, null); }
+});

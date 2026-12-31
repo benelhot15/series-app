@@ -10,6 +10,9 @@ const text = (s, max) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f
 const whole = (n, max) => Number.isInteger(n) && n >= 0 && n <= max ? n : 0;
 const picture = s => typeof s === 'string' && s.length < 300 && /^https:\/\/(static\.tvmaze\.com|image\.tmdb\.org)\/[\w./-]+$/.test(s) ? s : null;
 
+// A small square JPEG made on the phone, or nothing.
+const photo = s => typeof s === 'string' && s.length < 60000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : null;
+
 // Keeps only the known fields, so that nothing else reaches a friend's phone.
 export function clean(list, now) {
   if (!Array.isArray(list)) return [];
@@ -25,10 +28,11 @@ export class Circle {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, list TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, made INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS pairs (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, person TEXT NOT NULL, made INTEGER NOT NULL)`);
+    if (!this.all('PRAGMA table_info(people)').some(c => c.name === 'photo')) this.sql.exec('ALTER TABLE people ADD COLUMN photo TEXT');
   }
   all(q, ...v) { return this.sql.exec(q, ...v).toArray(); }
   friends(id) {
-    return this.all('SELECT p.id, p.name, p.list, p.at FROM pairs JOIN people p ON p.id = pairs.b WHERE pairs.a = ? ORDER BY p.at DESC', id).map(p => ({ ...p, list: JSON.parse(p.list) }));
+    return this.all('SELECT p.id, p.name, p.photo, p.list, p.at FROM pairs JOIN people p ON p.id = pairs.b WHERE pairs.a = ? ORDER BY p.at DESC', id).map(p => ({ ...p, list: JSON.parse(p.list) }));
   }
   count(id) { return this.all('SELECT count(*) AS n FROM pairs WHERE a = ?', id)[0].n; }
   async fetch(req) {
@@ -39,8 +43,8 @@ export class Circle {
   async answer(path, b, now = Date.now()) {
     const no = (status, error) => [status, { error }];
     const code = text(b.code, 20).toUpperCase().replace(/[^0-9A-Z]/g, '');
-    const invite = () => this.all('SELECT i.person, p.name FROM invites i JOIN people p ON p.id = i.person WHERE i.code = ? AND i.made > ?', code, now - WEEKS)[0];
-    if (path === '/f/peek') { const i = invite(); return i ? [200, { name: i.name }] : no(404, 'invite'); }
+    const invite = () => this.all('SELECT i.person, p.name, p.photo FROM invites i JOIN people p ON p.id = i.person WHERE i.code = ? AND i.made > ?', code, now - WEEKS)[0];
+    if (path === '/f/peek') { const i = invite(); return i ? [200, { name: i.name, photo: i.photo }] : no(404, 'invite'); }
     const name = text(b.name, 30);
     if (path === '/f/create') {
       if (!name) return no(400, 'name');
@@ -53,6 +57,7 @@ export class Circle {
     if (!me) return no(401, 'who');
     if (path === '/f/me') {
       if (name) this.all('UPDATE people SET name = ? WHERE id = ?', name, me.id);
+      if ('photo' in b) this.all('UPDATE people SET photo = ? WHERE id = ?', photo(b.photo), me.id);
       if (b.list) this.all('UPDATE people SET list = ?, at = ? WHERE id = ?', JSON.stringify(clean(b.list, now)), now, me.id);
       return [200, { ok: true }];
     }

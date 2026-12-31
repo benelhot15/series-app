@@ -30,6 +30,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5"/>', close: '<path d="M7 7l10 10M17 7L7 17"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  camera: '<path d="M4 8.500h3.500L9 6h6l1.500 2.500H20v10H4z"/><circle cx="12" cy="13" r="3"/>',
   people: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.500c.6-3.600 3-5.500 6.500-5.500s5.900 1.900 6.500 5.500M16 5.300a3.500 3.500 0 010 6.400M18 14.500c1.900.8 3.100 2.500 3.500 5"/>',
   bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 21h4"/>',
 };
@@ -212,7 +213,7 @@ function meView() {
     s.top.length > 0 && [h('h2', {}, 'הכי הרבה זמן'), h('ul', { class: 'tops' }, s.top.map(({ show, minutes }) => h('li', {}, h('button', { onclick: () => openShow(show.id) },
       h('span', {}, h('bdi', {}, show.name), h('b', {}, time(minutes))), h('i', { style: `width:${minutes / s.top[0].minutes * 100}%` })))))],
   ];
-  return [h('h1', { class: 'page' }, 'הצפייה שלי'), friendsCard(),
+  return [h('div', { class: 'mehead' }, h('h1', { class: 'page' }, 'הצפייה שלי'), friends.on && h('button', { class: 'self', 'aria-label': friends.photo() ? 'החלפת התמונה שלי' : 'הוספת תמונה שלי', onclick: pickPhoto }, selfFace(), h('i', {}, icon('camera')))), friendsCard(),
     s.eps || s.movies ? data() : h('p', { class: 'note' }, 'אחרי שיסומנו פרקים או סרטים, כאן יופיעו הנתונים שלך.'),
     h('h2', {}, 'תגים', h('small', {}, `${all.filter(b => b.got).length} מתוך ${all.length}`)),
     h('ul', { class: 'badges' }, all.map(b => h('li', { class: b.got ? 'got' : null }, h('span', { class: 'medal' }, icon(b.got ? 'check' : 'star')), h('b', {}, b.name), h('small', {}, b.text), !b.got && h('small', {}, `${num(b.have)} מתוך ${num(b.need)}`)))),
@@ -220,7 +221,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 18.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 19.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -228,7 +229,8 @@ let joining = {}, nameDraft = null, inviting = null, waiting = false, leaving = 
 function share(wait = 3000) {
   if (!friends.me()) return;
   clearTimeout(shareTimer);
-  shareTimer = setTimeout(() => friends.share(L.snapshot([...shows.values()], [...movies.values()], Date.now())), wait);
+  const send = () => friends.share(L.snapshot([...shows.values()], [...movies.values()], Date.now()));
+  if (wait) shareTimer = setTimeout(send, wait); else send(); // at once: the app may be about to close
 }
 async function meet(soon) {
   const fresh = await friends.refresh(soon).catch(() => null);
@@ -242,7 +244,7 @@ async function attempt(act, errors = {}) {
   try { await act(); } catch (e) { toast(errors[e.status] || 'זה לא הצליח. כדאי לבדוק את החיבור ולנסות שוב'); }
   waiting = false; render();
 }
-const face = f => h('span', { class: 'face', style: `--h:${[...f.id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 360}`, 'aria-hidden': 'true' }, [...f.name][0]);
+const face = f => f.photo ? h('img', { class: 'face', src: f.photo, alt: '' }) : h('span', { class: 'face', style: `--h:${[...f.id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 360}`, 'aria-hidden': 'true' }, [...f.name][0]);
 const ago = at => { const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5 + 0.5); return d <= 0 ? 'היום' : d === 1 ? 'אתמול' : d === 2 ? 'לפני יומיים' : d < 31 ? `לפני ${d} ${d > 10 ? 'יום' : 'ימים'}` : date(at); };
 const lastLine = x => x.k === 'm' ? 'סרט' : x.s ? code(x) : `${x.seen} פרקים`;
 function friendRow(f) {
@@ -259,7 +261,23 @@ function friendsCard() {
     h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: () => enter('friends') }, 'הזמנת חבר'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))));
 }
 const waitingText = () => friends.waiting() === 1 ? 'הזמנה אחת עוד מחכה לאישור. עד שהחבר ידביק את הקוד באפליקציה שלו ויאשר, אין מה לראות.' : `${friends.waiting()} הזמנות עוד מחכות לאישור. עד שחבר ידביק את הקוד באפליקציה שלו ויאשר, הרשימה שלו לא מופיעה.`;
-const SHARED = 'חברים שאישרת רואים את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, ואת הדירוגים. רק הם.';
+const SHARED = 'חברים שאישרת רואים את השם והתמונה שלך, את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, ואת הדירוגים. רק הם.';
+const pickPhoto = () => $('photo').click();
+const selfFace = () => { const m = friends.me(), p = friends.photo(); return p || m ? face({ id: m?.id || 'me', name: m?.name || '?', photo: p }) : h('span', { class: 'face none' }, icon('people')); };
+// Cuts the middle square and shrinks it. Drawing it anew also drops what the camera wrote in the file, such as the place.
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = 240; g.fillStyle = '#2a2426'; g.fillRect(0, 0, 240, 240); g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 240, 240);
+    for (const q of [0.85, 0.7, 0.5]) { const s = c.toDataURL('image/jpeg', q); if (s.length < 50000) return s; }
+    throw new Error('too big');
+  } finally { URL.revokeObjectURL(url); }
+}
+const photoField = () => h('div', { class: 'line photo' }, selfFace(), h('button', { class: 'glass', onclick: pickPhoto }, friends.photo() ? 'החלפת תמונה' : 'הוספת תמונה'),
+  friends.photo() && h('button', { class: 'glass', onclick: () => { friends.setPhoto(null); share(0); render(); toast('התמונה הוסרה'); } }, 'הסרה'));
 // The name field keeps what was typed when the screen is drawn again.
 const nameField = () => h('label', { class: 'line' }, h('span', {}, 'השם שחברים יראו'), h('input', { value: nameDraft ?? friends.me()?.name ?? '', maxlength: 30, autocomplete: 'given-name', enterkeyhint: 'done', oninput: e => { nameDraft = e.target.value; } }));
 const typedName = () => (nameDraft ?? friends.me()?.name ?? '').trim();
@@ -276,8 +294,8 @@ function friendsView() {
     h('section', { class: 'ask' }, h('h2', {}, inviting ? 'ההזמנה מוכנה' : all.length ? 'להזמין עוד חבר' : 'להזמין חבר'),
       inviting ? [h('p', {}, 'שולחים לחבר את הקישור. ההזמנה טובה לחבר אחד, למשך שבועיים.'), h('b', { class: 'code', dir: 'ltr' }, friends.pretty(inviting)),
         h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: sendInvite }, 'שליחת ההזמנה'), h('button', { class: 'glass', disabled: waiting, onclick: invite }, 'הזמנה לחבר נוסף'))]
-      : [h('p', {}, SHARED), !mine && nameField(), h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: invite }, waiting ? 'רגע…' : 'יצירת הזמנה'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))]),
-    mine && h('section', { class: 'backup' }, h('h2', {}, 'השיתוף שלי'), h('p', {}, SHARED), nameField(),
+      : [h('p', {}, SHARED), !mine && [photoField(), nameField()], h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: invite }, waiting ? 'רגע…' : 'יצירת הזמנה'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))]),
+    mine && h('section', { class: 'backup' }, h('h2', {}, 'השיתוף שלי'), h('p', {}, SHARED), photoField(), nameField(),
       h('div', { class: 'acts' }, h('button', { class: 'glass', disabled: waiting, onclick: () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); toast('השם נשמר'); }); } }, 'שמירת השם'),
         h('button', { class: 'glass', disabled: waiting, onclick: () => { if (leaving !== 'all') { leaving = 'all'; return render(); } leaving = null; attempt(async () => { await friends.leave(); inviting = nameDraft = null; toast('השיתוף הופסק, והמידע נמחק מהשרת'); }); } }, leaving === 'all' ? 'כן, להפסיק ולמחוק' : 'הפסקת השיתוף')),
       leaving === 'all' && h('small', {}, 'כל החברים יוסרו, ומה ששיתפת יימחק מהשרת. הרשימה שלך במכשיר נשארת.'))];
@@ -285,16 +303,16 @@ function friendsView() {
 const inBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 function joinView() {
   const j = joining;
-  const look = () => attempt(async () => { j.from = await friends.peek(j.code); }, { 404: 'הקוד לא מוכר, כבר נוצל או שפג תוקפו' });
+  const look = () => attempt(async () => { ({ name: j.from, photo: j.photo } = await friends.peek(j.code)); }, { 404: 'הקוד לא מוכר, כבר נוצל או שפג תוקפו' });
   if (j.code && !j.from && !j.asked) { j.asked = true; setTimeout(look); }
   const enterCode = [h('p', {}, 'הקוד נמצא בהודעה שקיבלת מהחבר.'), h('label', { class: 'line' }, h('span', {}, 'קוד הזמנה'), h('input', { value: j.typed ?? j.code ?? '', dir: 'ltr', maxlength: 12, autocapitalize: 'characters', autocomplete: 'off', oninput: e => { j.typed = e.target.value; } })),
     h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: () => { j.code = (j.typed ?? j.code ?? '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); if (j.code.length !== 10) return toast('בקוד יש 10 אותיות ומספרים'); look(); } }, waiting ? 'רגע…' : 'המשך'))];
-  const known = () => [h('h2', {}, 'הזמנה מ-', h('bdi', {}, j.from)),
+  const known = () => [j.photo && h('img', { class: 'face big-face', src: j.photo, alt: '' }), h('h2', {}, 'הזמנה מ-', h('bdi', {}, j.from)),
     inBrowser() && !j.stay ? [h('p', {}, 'קודם כדאי להתקין את האפליקציה, כי מה שמסמנים כאן בדפדפן לא עובר אליה:'),
       h('ol', { class: 'steps' }, ['מעתיקים את הקוד שכאן למטה.', 'לוחצים על כפתור השיתוף של Safari ואז על "הוספה למסך הבית".', 'פותחים את האפליקציה מהאייקון, נכנסים ל"אני", לוחצים על "יש לי קוד" ומדביקים.'].map(t => h('li', {}, t))),
       h('b', { class: 'code', dir: 'ltr' }, friends.pretty(j.code)),
       h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: async () => { try { await navigator.clipboard.writeText(friends.pretty(j.code)); toast('הקוד הועתק'); } catch { toast('לא הצלחתי להעתיק. אפשר לרשום את הקוד'); } } }, 'העתקת הקוד'), h('button', { class: 'glass', onclick: () => { j.stay = true; render(); } }, 'להמשיך בדפדפן'))]
-    : [h('p', {}, 'אחרי האישור תראו זה את הבחירות של זה. ', SHARED), nameField(),
+    : [h('p', {}, 'אחרי האישור תראו זה את הבחירות של זה. ', SHARED), photoField(), nameField(),
       h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); const id = await friends.accept(j.code); joining = {}; go('me'); enter('friend', id); }, { 400: 'זו הזמנה שיצרת בעצמך. צריך לשלוח אותה לחבר', 404: 'ההזמנה כבר נוצלה או שפג תוקפה', 409: 'רשימת החברים מלאה' }); } }, waiting ? 'רגע…' : 'אישור ושיתוף'), h('button', { class: 'glass', onclick: back }, 'לא עכשיו'))]];
   return [backButton(), h('h1', { class: 'page' }, 'הצטרפות לחבר'), h('img', { class: 'logo', src: 'logo-512.png', alt: '', width: 104, height: 104 }), h('section', { class: 'ask' }, j.from ? known() : enterCode)];
 }
@@ -622,20 +640,27 @@ function showView() {
 }
 
 function backup() {
-  const text = JSON.stringify({ app: 'series-tracker', v: 1, shows: [...shows.values()], movies: [...movies.values()], friend: friends.me(), services: myServices() });
+  const text = JSON.stringify({ app: 'series-tracker', v: 1, shows: [...shows.values()], movies: [...movies.values()], friend: friends.me(), services: myServices(), photo: friends.photo() });
   const file = new File([text], `series-backup-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) return void navigator.share({ files: [file] }).catch(() => {});
   const a = h('a', { href: URL.createObjectURL(file), download: file.name });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+$('photo').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { friends.setPhoto(await shrink(f)); } catch { return toast('לא הצלחתי לפתוח את התמונה הזאת. אפשר לנסות אחרת'); }
+  share(0); render(); toast('התמונה נשמרה');
+});
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
-    const { shows: list, movies: old, friend, services } = L.readBackup(await f.text());
+    const { shows: list, movies: old, friend, services, photo } = L.readBackup(await f.text());
     for (const s of list) if (!save(L.mergeShow(shows.get(s.id), s))) return render();
     for (const m of old) if (!saveMovie(L.mergeMovie(movies.get(m.id), m))) return render();
     if (services && !myServices()) choose(services);
+    if (photo && !friends.photo()) friends.setPhoto(photo);
     if (friend && !friends.me()) { friends.restore(friend); meet(); share(0); }
     render(); toast(old.length ? `שוחזרו ${list.length} סדרות ו-${old.length} סרטים` : `שוחזרו ${list.length} סדרות`);
   } catch { toast('הקובץ הזה אינו גיבוי של האפליקציה'); }

@@ -88,7 +88,8 @@ export function readBackup(text) {
   for (const m of movies) if (!Number.isInteger(m?.id) || typeof m.name !== 'string') throw new Error('bad movie');
   const f = d.friend, friend = ['id', 'secret', 'name'].every(k => typeof f?.[k] === 'string' && f[k]) ? f : null;
   const services = Array.isArray(d.services) ? d.services.filter(Number.isInteger) : null;
-  return { shows: d.shows, movies, friend, services };
+  const photo = typeof d.photo === 'string' && d.photo.startsWith('data:image/jpeg;base64,') ? d.photo : null;
+  return { shows: d.shows, movies, friend, services, photo };
 }
 export const mergeMovie = (cur, old) => cur ? { ...cur, watched: cur.watched || old.watched || 0, rate: cur.rate || old.rate || 0, fav: cur.fav || old.fav || false } : old;
 // Restoring never loses marks made since the backup.
