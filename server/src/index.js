@@ -1,4 +1,5 @@
 import { newKeys, send, b64 } from './push.js';
+import { tmdb } from './tmdb.js';
 
 const PUSH_HOSTS = /^(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
 const HOUR = 36e5, MAX_DEVICES = 10, MAX_SHOWS = 500, PER_RUN = 15;
@@ -41,6 +42,13 @@ export async function handle(req, env, now = Date.now()) {
   if (req.method === 'GET' && path === '/') return reply({ app: 'series-notify', ok: true });
   if (req.headers.get('origin') !== env.ORIGIN) return reply({ error: 'origin' }, 403);
   if (req.method === 'GET' && path === '/key') return reply({ key: (await pushKeys(env)).pub });
+  if (req.method === 'GET' && path.startsWith('/t/')) {
+    if (!env.TMDB_KEY) return reply({ error: 'no key' }, 503);
+    try {
+      const o = await tmdb(path, new URL(req.url).searchParams, env);
+      return o ? Response.json(o, { headers: { ...cors, 'cache-control': 'private, max-age=3600' } }) : reply({ error: 'not found' }, 404);
+    } catch (e) { console.log(e.message); return reply({ error: 'tmdb', status: e.status || 0 }, e.status === 404 ? 404 : 502); }
+  }
   if (req.method !== 'POST') return reply({ error: 'not found' }, 404);
 
   const text = await req.text();

@@ -64,3 +64,12 @@ test('requests: other origins, other hosts, stale key, off, device cap', async (
   assert.equal([...e.DATA.m.keys()].filter(k => k.startsWith('d:')).length, 9);
 });
 test('awake', () => { assert.ok(awake('Asia/Jerusalem', NOW)); assert.ok(!awake('Asia/Jerusalem', NOW + 10 * H)); assert.ok(awake('nonsense', NOW)); assert.equal(message([{ s: 1, n: 1, name: 'x', id: 1 }]).id, 1); });
+test('TMDB: key stays on the server, only known paths, IL providers', async () => {
+  const seen = []; globalThis.fetch = async (u, o) => { u = new URL(u); seen.push(u); return Response.json(u.pathname.includes('/find/') ? { tv_results: [{ id: 5 }] } : { id: 5, name: 'א', poster_path: '/p.jpg', overview: 'x', 'watch/providers': { results: { IL: { flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }], ads: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }] }, US: { flatrate: [{ provider_id: 1, provider_name: 'Hulu' }] } } } }); };
+  const e = { ...env(), TMDB_KEY: 'k'.repeat(32) }, go = p => handle(new Request('https://x.dev' + p, { headers: { origin: ORIGIN } }), e);
+  const r = await go('/t/show?imdb=tt1234567'), t = await r.text();
+  assert.ok(!t.includes('kkkk')); assert.deepEqual(JSON.parse(t).providers.stream, [{ name: 'Netflix', logo: '/n.jpg' }]);
+  assert.equal(seen[0].searchParams.get('api_key'), e.TMDB_KEY);
+  const n = seen.length; assert.equal((await go('/t/account')).status, 404); assert.equal((await go('/t/show?imdb=../x')).status, 200); assert.equal(seen.length, n);
+  assert.equal((await handle(new Request('https://x.dev/t/trending'), e)).status, 403);
+});
