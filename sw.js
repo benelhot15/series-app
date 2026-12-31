@@ -1,6 +1,6 @@
 // Keeps the app opening without a connection. Fresh files win when online.
-const CACHE = 'shell-15';
-const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'api.js', 'names.js', 'config.js', 'push.js', 'tmdb.js', 'swipe.js', 'services.js', 'friends.js', 'tmdb.svg', 'store.js', 'manifest.webmanifest', 'icon-192.png', 'heebo-he.woff2', 'heebo-la.woff2'];
+const CACHE = 'shell-16';
+const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'api.js', 'names.js', 'config.js', 'push.js', 'tmdb.js', 'swipe.js', 'services.js', 'friends.js', 'tmdb.svg', 'store.js', 'manifest.webmanifest', 'logo-192.png', 'heebo-he.woff2', 'heebo-la.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
@@ -13,7 +13,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { /* shown with the default text */ }
-  e.waitUntil(self.registration.showNotification(m.title || 'הפרק הבא', { body: m.body || 'יצא פרק חדש', icon: 'icon-192.png', lang: 'he', dir: 'rtl', data: { id: m.id ?? null } }));
+  e.waitUntil(self.registration.showNotification(m.title || 'הפרק הבא', { body: m.body || 'יצא פרק חדש', icon: 'logo-192.png', lang: 'he', dir: 'rtl', data: { id: m.id ?? null } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

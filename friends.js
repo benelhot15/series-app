@@ -16,6 +16,7 @@ const keep = r => { write('friend-list', r.friends); return r; };
 export async function name(n) {
   if (me()) { await mine('me', { name: n }); write('friend-me', { ...me(), name: n }); } else write('friend-me', await call('create', { name: n }));
 }
+export const restore = f => write('friend-me', { id: f.id, secret: f.secret, name: f.name });
 export const peek = async code => (await call('peek', { code })).name;
 export const invite = async () => (await mine('invite')).code;
 export const accept = async code => keep(await mine('accept', { code })).id;

@@ -39,7 +39,10 @@ test('backup: rejects others, merge keeps both', () => {
 test('movies join the totals, backup carries them', () => {
   const s = L.withMovies(L.stats([], now), [{ id: 1, watched: 5, runtime: 90, rate: 4 }, { id: 2, watched: 0, runtime: 100 }]);
   assert.deepEqual([s.movies, s.minutes, s.rated], [1, 90, 1]);
-  assert.deepEqual(L.readBackup('{"app":"series-tracker","shows":[]}'), { shows: [], movies: [] });
+  assert.deepEqual(L.readBackup('{"app":"series-tracker","shows":[]}'), { shows: [], movies: [], friend: null, services: null });
+  const b = L.readBackup('{"app":"series-tracker","shows":[],"friend":{"id":"a","secret":"b","name":"c"},"services":[8,"x"]}');
+  assert.equal(b.friend.secret, 'b'); assert.deepEqual(b.services, [8]);
+  assert.equal(L.readBackup('{"app":"series-tracker","shows":[],"friend":{"id":1}}').friend, null);
   assert.equal(L.mergeMovie({ id: 1, watched: 0 }, { id: 1, watched: 7, rate: 3 }).watched, 7);
 });
 test('suggestions: owned out, hot ones that fit first', () => {

@@ -133,7 +133,7 @@ const stars = (value, label, set) => h('div', { class: 'stars', role: 'group', '
   h('button', { class: n <= value ? 'on' : null, 'aria-pressed': String(n === value), 'aria-label': n === 1 ? 'כוכב אחד' : `${n} כוכבים`, onclick: () => set(n === value ? 0 : n) }, icon('star'))));
 function edit(id, change) { if (save({ ...shows.get(id), ...change(shows.get(id)) })) render(); }
 const rateEp = (id, ep, n) => edit(id, s => { const rates = { ...s.rates }; if (n) rates[ep] = n; else delete rates[ep]; return { rates }; });
-const empty = (title, text, label, act) => h('div', { class: 'empty' }, h('div', { class: 'fan', 'aria-hidden': 'true' }, h('i'), h('i'), h('i', {}, icon('check'))),
+const empty = (title, text, label, act) => h('div', { class: 'empty' }, h('img', { class: 'logo', src: 'logo-512.png', alt: '', width: 148, height: 148 }),
   h('h2', {}, title), h('p', {}, text), label && h('button', { class: 'cta', onclick: act }, icon('search'), label));
 const left = p => p.left === 1 ? 'נשאר פרק אחד' : `נשארו ${p.left} פרקים`;
 const tickNext = (s, p, cls, ...kids) => h('button', { class: cls, 'aria-label': `סימון ${s.name}, ${code(p.next)} כנצפה`, onclick: () => setMarks(s.id, [p.next.id], true) }, icon('check'), kids);
@@ -217,10 +217,10 @@ function meView() {
     h('h2', {}, 'תגים', h('small', {}, `${all.filter(b => b.got).length} מתוך ${all.length}`)),
     h('ul', { class: 'badges' }, all.map(b => h('li', { class: b.got ? 'got' : null }, h('span', { class: 'medal' }, icon(b.got ? 'check' : 'star')), h('b', {}, b.name), h('small', {}, b.text), !b.got && h('small', {}, `${num(b.have)} מתוך ${num(b.need)}`)))),
     h('section', { class: 'backup' }, h('h2', {}, 'גיבוי'),
-    h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
+    h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 15.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 16.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -294,7 +294,7 @@ function joinView() {
       h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: async () => { try { await navigator.clipboard.writeText(friends.pretty(j.code)); toast('הקוד הועתק'); } catch { toast('לא הצלחתי להעתיק. אפשר לרשום את הקוד'); } } }, 'העתקת הקוד'), h('button', { class: 'glass', onclick: () => { j.stay = true; render(); } }, 'להמשיך בדפדפן'))]
     : [h('p', {}, 'אחרי האישור תראו זה את הבחירות של זה. ', SHARED), nameField(),
       h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); const id = await friends.accept(j.code); joining = {}; go('me'); enter('friend', id); }, { 400: 'זו הזמנה שיצרת בעצמך. צריך לשלוח אותה לחבר', 404: 'ההזמנה כבר נוצלה או שפג תוקפה', 409: 'רשימת החברים מלאה' }); } }, waiting ? 'רגע…' : 'אישור ושיתוף'), h('button', { class: 'glass', onclick: back }, 'לא עכשיו'))]];
-  return [backButton(), h('h1', { class: 'page' }, 'הצטרפות לחבר'), h('section', { class: 'ask' }, j.from ? known() : enterCode)];
+  return [backButton(), h('h1', { class: 'page' }, 'הצטרפות לחבר'), h('img', { class: 'logo', src: 'logo-512.png', alt: '', width: 104, height: 104 }), h('section', { class: 'ask' }, j.from ? known() : enterCode)];
 }
 function friendView() {
   const f = friends.list().find(x => x.id === openId);
@@ -619,7 +619,7 @@ function showView() {
 }
 
 function backup() {
-  const text = JSON.stringify({ app: 'series-tracker', v: 1, shows: [...shows.values()], movies: [...movies.values()] });
+  const text = JSON.stringify({ app: 'series-tracker', v: 1, shows: [...shows.values()], movies: [...movies.values()], friend: friends.me(), services: myServices() });
   const file = new File([text], `series-backup-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) return void navigator.share({ files: [file] }).catch(() => {});
   const a = h('a', { href: URL.createObjectURL(file), download: file.name });
@@ -629,9 +629,11 @@ $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
-    const { shows: list, movies: old } = L.readBackup(await f.text());
+    const { shows: list, movies: old, friend, services } = L.readBackup(await f.text());
     for (const s of list) if (!save(L.mergeShow(shows.get(s.id), s))) return render();
     for (const m of old) if (!saveMovie(L.mergeMovie(movies.get(m.id), m))) return render();
+    if (services && !myServices()) choose(services);
+    if (friend && !friends.me()) { friends.restore(friend); meet(); share(0); }
     render(); toast(old.length ? `שוחזרו ${list.length} סדרות ו-${old.length} סרטים` : `שוחזרו ${list.length} סדרות`);
   } catch { toast('הקובץ הזה אינו גיבוי של האפליקציה'); }
 });
