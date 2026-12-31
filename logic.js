@@ -1,0 +1,79 @@
+// Pure rules: no DOM, no network, no storage.
+
+export const packEpisode = e => ({
+  id: e.id, s: e.season, n: e.number, t: e.name || '',
+  at: e.airstamp || e.airdate || null, r: e.runtime || null,
+  i: e.image?.medium?.replace(/^http:/, 'https:') || null,
+});
+
+export function packShow(raw) {
+  return {
+    id: raw.id, name: raw.name, status: raw.status || '',
+    year: raw.premiered ? raw.premiered.slice(0, 4) : '',
+    where: raw.webChannel?.name || raw.network?.name || '',
+    img: raw.image?.medium?.replace(/^http:/, 'https:') || null,
+    genres: raw.genres || [],
+    about: (raw.summary || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').trim(),
+    eps: raw._embedded?.episodes?.map(packEpisode).sort((a, b) => a.s - b.s || a.n - b.n) || [],
+  };
+}
+
+// An old episode can lack a date: it counts as aired when a later one has aired.
+export function airedIds(eps, now) {
+  const out = new Set();
+  let later = false;
+  for (let i = eps.length - 1; i >= 0; i--) {
+    const e = eps[i], t = e.at ? Date.parse(e.at) : NaN;
+    if (Number.isNaN(t) ? later : t <= now) { out.add(e.id); later = true; }
+  }
+  return out;
+}
+
+export function progress(show, now) {
+  const aired = airedIds(show.eps, now);
+  const list = show.eps.filter(e => aired.has(e.id));
+  const left = list.filter(e => !show.watched[e.id]);
+  const upcoming = show.eps.find(e => !aired.has(e.id) && e.at && Date.parse(e.at) > now) || null;
+  return { aired, total: list.length, seen: list.length - left.length, left: left.length, next: left[0] || null, upcoming };
+}
+
+// Aired, unwatched episodes that come before the given one.
+export function unseenBefore(show, id, now) {
+  const aired = airedIds(show.eps, now), i = show.eps.findIndex(e => e.id === id);
+  return show.eps.slice(0, Math.max(i, 0)).filter(e => aired.has(e.id) && !show.watched[e.id]).map(e => e.id);
+}
+
+export function mark(show, ids, on, now) {
+  const watched = { ...show.watched };
+  for (const id of ids) { if (!on) delete watched[id]; else watched[id] ??= now; }
+  return { ...show, watched };
+}
+
+// New facts from the service; what the person marked always stays.
+export const refresh = (old, fresh, now) =>
+  ({ ...fresh, eps: fresh.eps.length ? fresh.eps : old.eps, watched: old.watched, added: old.added, fetched: now });
+
+export const isStale = (show, now) =>
+  now - (show.fetched || 0) > (show.status === 'Ended' ? 7 * 864e5 : 6 * 36e5);
+
+const lastSeen = s => Math.max(0, ...Object.values(s.watched));
+export function sections(shows, now) {
+  const all = shows.map(show => ({ show, p: progress(show, now) }));
+  const recent = (a, b) => (lastSeen(b.show) || b.show.added) - (lastSeen(a.show) || a.show.added);
+  return {
+    going: all.filter(x => x.p.next && x.p.seen).sort(recent),
+    fresh: all.filter(x => x.p.next && !x.p.seen).sort(recent),
+    waiting: all.filter(x => !x.p.next && x.p.upcoming).sort((a, b) => Date.parse(a.p.upcoming.at) - Date.parse(b.p.upcoming.at)),
+    done: all.filter(x => !x.p.next && !x.p.upcoming).sort(recent),
+  };
+}
+
+export function readBackup(text) {
+  const d = JSON.parse(text);
+  if (d?.app !== 'series-tracker' || !Array.isArray(d.shows)) throw new Error('not a backup');
+  for (const s of d.shows)
+    if (!Number.isInteger(s?.id) || typeof s.name !== 'string' || !Array.isArray(s.eps) || !s.watched || typeof s.watched !== 'object') throw new Error('bad show');
+  return d.shows;
+}
+// Restoring never loses marks made since the backup.
+export const mergeShow = (cur, old) => cur ? { ...cur, watched: { ...old.watched, ...cur.watched } } : old;

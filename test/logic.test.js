@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../logic.js';
+const now = Date.parse('2026-06-01T12:00:00Z');
+const ep = (id, s, n, at) => ({ id, s, n, t: 'E' + id, at });
+const show = (eps, watched = {}, x = {}) => ({ id: 1, name: 'A', eps, watched, added: 1, ...x });
+const eps = [ep(1, 1, 1, '2026-01-01'), ep(2, 1, 2, null), ep(3, 2, 1, '2026-05-01'), ep(4, 2, 2, '2026-07-01'), ep(5, 2, 3, null)];
+
+test('aired: undated counts only when a later one aired', () => assert.deepEqual([...L.airedIds(eps, now)].sort(), [1, 2, 3]));
+test('progress gives next and upcoming', () => {
+  const p = L.progress(show(eps, { 1: 9 }), now);
+  assert.deepEqual([p.seen, p.total, p.left, p.next.id, p.upcoming.id], [1, 3, 2, 2, 4]);
+});
+test('unseenBefore lists the gap', () => assert.deepEqual(L.unseenBefore(show(eps, { 1: 9 }), 3, now), [2]));
+test('mark keeps the first date, unmark removes, input unchanged', () => {
+  const a = show(eps, { 1: 5 }), b = L.mark(a, [1, 2], true, 8);
+  assert.deepEqual(b.watched, { 1: 5, 2: 8 });
+  assert.deepEqual(L.mark(b, [1], false, 9).watched, { 2: 8 });
+  assert.deepEqual(a.watched, { 1: 5 });
+});
+test('refresh keeps marks, and episodes when the answer has none', () => {
+  const r = L.refresh(show(eps, { 1: 5 }), { id: 1, name: 'B', eps: [] }, now);
+  assert.equal(r.name, 'B'); assert.equal(r.eps.length, 5); assert.deepEqual(r.watched, { 1: 5 });
+});
+test('sections split', () => {
+  const s = L.sections([show(eps, { 1: 5 }), show(eps, {}, { id: 2 }), show(eps, { 1: 1, 2: 1, 3: 1 }, { id: 3 }), show(eps.slice(0, 1), { 1: 1 }, { id: 4 })], now);
+  assert.deepEqual([s.going, s.fresh, s.waiting, s.done].map(x => x.map(y => y.show.id)), [[1], [2], [3], [4]]);
+});
+test('packShow handles missing fields', () => {
+  const p = L.packShow({ id: 7, name: 'X', premiered: null, image: null, network: null, webChannel: null, summary: '<p>a &amp; b</p>' });
+  assert.deepEqual([p.year, p.img, p.where, p.about, p.eps], ['', null, '', 'a & b', []]);
+});
+test('backup: rejects others, merge keeps both', () => {
+  assert.throws(() => L.readBackup('{}'));
+  assert.throws(() => L.readBackup('{"app":"series-tracker","shows":[{"id":"x"}]}'));
+  assert.deepEqual(L.mergeShow(show(eps, { 1: 5 }), show(eps, { 1: 2, 2: 2 })).watched, { 1: 5, 2: 2 });
+});
