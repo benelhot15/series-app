@@ -78,3 +78,7 @@ test('stats: time, bulk marks left out of the months, badges', () => {
   assert.equal(L.badges(s).filter(b => b.got).length, 3);
   assert.deepEqual(L.stats([], now).top, []);
 });
+test('daily changes with the day; owned ids are left out', () => {
+  assert.notEqual(L.daily([1, 2, 3], now), L.daily([1, 2, 3], now + 864e5)); assert.equal(L.daily([], now), null);
+  assert.deepEqual(L.recommend([[{ id: 5, name: 'א', orig: 'א' }]], ['Fauda'], 15, new Set([5])), []);
+});

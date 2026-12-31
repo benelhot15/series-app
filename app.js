@@ -4,6 +4,7 @@ import * as store from './store.js';
 import * as push from './push.js';
 import * as tmdb from './tmdb.js';
 import { edgeBack } from './swipe.js';
+import { SERVICES, GENRES, mine as myServices, choose } from './services.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -215,7 +216,7 @@ function meView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 9.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 10.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 const hits = () => {
@@ -303,7 +304,12 @@ const cardTile = (c, open, line, badge) => h('button', { class: 'tile', onclick:
 const showMovie = c => openMovie(c.id);
 const rail = (title, list, open) => list?.length > 0 && [h('h2', {}, title), h('div', { class: 'rail' }, list.map(c => cardTile(c, open)))];
 function watchOn(p) {
-  const chips = list => h('div', { class: 'chips' }, list.map(x => h('span', {}, x.logo && h('img', { src: tmdb.picture(x.logo, 'w92'), alt: '' }), x.name)));
+  const have = myServices();
+  const chips = list => h('div', { class: 'chips' }, list.map(x => {
+    const inner = [x.logo && h('img', { src: tmdb.picture(x.logo, 'w92'), alt: '' }), x.name], known = SERVICES.find(k => k.id === x.id);
+    if (have?.includes(x.id)) return h('span', { class: 'own' }, inner, h('small', {}, 'יש לך'));
+    return known && have ? h('a', { href: known.url, target: '_blank', rel: 'noopener' }, inner, h('small', {}, 'להצטרפות')) : h('span', {}, inner);
+  }));
   return [h('h2', {}, 'איפה צופים'), p?.stream.length || p?.rent.length ? [p.stream.length > 0 && chips(p.stream), p.rent.length > 0 && [h('small', { class: 'sub' }, 'השכרה או קנייה'), chips(p.rent)]].flat()
     : h('p', { class: 'note' }, 'לא נמצא שירות צפייה בישראל.')].flat();
 }
@@ -339,23 +345,69 @@ function filmHits() {
     movies.has(m.id) ? h('span', { class: 'round on in', role: 'img', 'aria-label': 'כבר ברשימה' }, icon('check')) : h('button', { class: 'round add', 'aria-label': `הוספת ${m.name}`, onclick: async e => { await addMovie(m.id, {}, e.currentTarget); } }, icon('plus')))));
 }
 
-// Suggestions, shown while nothing is searched
-let hot = null, picks = null, asked = 0;
-async function loadDiscover() {
-  if (!tmdb.on || Date.now() - asked < 6e5) return;
-  asked = Date.now();
-  const likes = L.seeds([...shows.values()]);
-  const [t, ...lists] = await Promise.all([tmdb.trending().catch(() => null), ...likes.map(s => extraFor(s).then(x => x?.more || []).catch(() => []))]);
-  if (!t) asked = 0;
-  hot = t || hot;
-  picks = L.recommend(lists, [...shows.values()].map(s => s.name));
-  if (view === 'search') drawHits();
+// Suggestions, shown while nothing is searched. Each row loads by itself, and one that fails or is empty goes away.
+const lanes = new Map(); // what was loaded, for an hour
+let picking = null, genre = { tv: 0, movie: 0 }, logos = null;
+const owned = tv => tv ? [[...shows.values()].map(s => s.name), new Set([...shows.values()].map(s => s.tmdb))] : [[...movies.values()].map(m => m.name), new Set(movies.keys())];
+function lane(key, title, load, { side, max = 20 } = {}) {
+  const tv = kind !== 'movies', open = tv ? openTv : showMovie, box = h('section', { class: 'lane' }), head = h('div', { class: 'lhead' }, h('h2', {}, title), side);
+  const fill = list => {
+    const [names, ids] = owned(tv), l = L.recommend([list], names, max, ids);
+    if (l.length) box.replaceChildren(head, h('div', { class: 'rail' }, l.map(c => cardTile(c, open, c.release && Date.parse(c.release) > Date.now() ? date(c.release) : null)))); else box.remove();
+  };
+  const hit = lanes.get(key);
+  if (hit && Date.now() - hit.at < 36e5) { fill(hit.list); return box.childNodes.length ? box : null; }
+  box.append(head, h('div', { class: 'rail', 'aria-hidden': 'true' }, [1, 2, 3, 4].map(() => h('div', { class: 'tile' }, h('span', { class: 'frame ghost' })))));
+  load().then(list => { lanes.set(key, { at: Date.now(), list }); fill(list); }, () => box.remove());
+  return box;
+}
+function personal(tv) {
+  const all = tv ? L.seeds([...shows.values()], 8) : [...movies.values()].filter(m => m.watched || m.fav).sort((a, b) => (b.fav ? 2 : 0) + (b.rate || 2.5) - (a.fav ? 2 : 0) - (a.rate || 2.5) || b.watched - a.watched).slice(0, 8);
+  const liked = all.filter(x => x.fav || x.rate >= 4), one = L.daily(liked.length ? liked : all, Date.now()), rest = all.filter(x => x !== one).slice(0, 3);
+  const like = x => tv ? extraFor(x).then(e => e?.more || []) : tmdb.movie(x.id).then(m => m.more);
+  const word = kind === 'movies' ? 'm' : 's';
+  return [one && lane(`${word}1:${one.id}`, [liked.length ? 'כי אהבת את ' : 'כי צפית ב-', h('bdi', {}, one.name)], () => like(one)),
+    rest.length > 0 && lane(`${word}2:${rest.map(x => x.id)}`, 'מומלץ בשבילך', async () => L.recommend(await Promise.all(rest.map(x => like(x).catch(() => []))), [], 20))];
+}
+function askServices() {
+  const now = new Set(picking || []);
+  const chip = s => { const b = h('button', { 'aria-pressed': String(now.has(s.id)), onclick: () => { now.has(s.id) ? now.delete(s.id) : now.add(s.id); picking = [...now]; b.setAttribute('aria-pressed', String(now.has(s.id))); } },
+    logos?.get(s.id) && h('img', { src: tmdb.picture(logos.get(s.id), 'w92'), alt: '' }), s.name); return b; };
+  const done = ids => { choose(ids); picking = null; drawHits(); };
+  if (!logos) { logos = new Map(); tmdb.services().then(l => { logos = new Map(l.map(x => [x.id, x.logo])); if (view === 'search' && $('ask')) $('ask').replaceWith(askServices()); }, () => { logos = null; }); }
+  return h('section', { id: 'ask', class: 'ask' }, h('h2', {}, 'אילו שירותי צפייה יש לך?'), h('p', {}, 'כך נדע להראות מה חדש אצלך, ומה שווה להכיר בשאר. שום דבר לא יוסתר.'),
+    h('div', { class: 'chips' }, SERVICES.map(chip)), h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: () => done([...now]) }, 'שמירה'), myServices() ? h('button', { class: 'glass', onclick: () => { picking = null; drawHits(); } }, 'ביטול') : h('button', { class: 'glass', onclick: () => done([]) }, 'דילוג')));
+}
+function genreRow(type) {
+  const list = GENRES[type], box = h('section', { class: 'lane' });
+  const draw = () => box.replaceChildren(h('h2', {}, 'לפי ז׳אנר'), h('div', { class: 'pills', role: 'group', 'aria-label': 'ז׳אנר' }, list.map(([id, name], i) => h('button', { 'aria-pressed': String(i === genre[type]), onclick: e => {
+    genre[type] = i;
+    for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+    box.lastChild.replaceWith(row());
+  } }, name))), row());
+  const row = () => h('div', {}, lane(`g:${type}:${list[genre[type]][0]}`, '', () => tmdb.row('genre', type, 'genre=' + list[genre[type]][0])));
+  draw(); return box;
+}
+let linked = false;
+// Learns which suggestion each show in the list matches, so that it isn't suggested again.
+async function linkShows() {
+  if (linked) return;
+  linked = true;
+  for (const s of [...shows.values()].filter(s => !s.tmdb).slice(0, 40)) await extraFor(s).catch(() => {});
 }
 function discover() {
-  loadDiscover();
-  const none = !hot && h('p', { class: 'note' }, 'אפשר לחפש בעברית או באנגלית.');
-  if (kind === 'movies') return [none, rail('פופולרי השבוע', hot?.movies, showMovie)].flat();
-  return [none, rail('מומלץ בשבילך', picks, openTv), rail('פופולרי השבוע', hot?.shows, openTv)].flat();
+  if (!tmdb.on) return h('p', { class: 'note' }, 'אפשר לחפש בעברית או באנגלית.');
+  linkShows();
+  const tv = kind !== 'movies', type = tv ? 'tv' : 'movie', have = myServices(), mineList = SERVICES.filter(s => have?.includes(s.id));
+  const others = have ? SERVICES.filter(s => !have.includes(s.id)) : [], a = L.daily(others, Date.now()), b = others.length > 1 ? others[(others.indexOf(a) + 1) % others.length] : null;
+  const fresh = list => 'on=' + list.map(s => s.id).join();
+  const pop = async () => (await tmdb.trending())[tv ? 'shows' : 'movies'];
+  const invite = s => s && lane(`o:${type}:${s.id}`, ['שווה להכיר: ', h('bdi', {}, s.name)], () => tmdb.row('new', type, fresh([s])), { side: h('a', { href: s.url, target: '_blank', rel: 'noopener' }, 'להצטרפות') });
+  return [(!have || picking) && askServices(), ...personal(tv),
+    have && lane(`n:${type}:${have}`, mineList.length ? 'חדש בשירותים שלך' : 'חדש בשירותי הצפייה', () => tmdb.row('new', type, fresh(mineList.length ? mineList : SERVICES)), { side: h('button', { onclick: () => { picking = have; drawHits(); scrollTo(0, 0); } }, 'השירותים שלי') }),
+    !tv && lane('cinema', 'עכשיו בקולנוע', () => tmdb.row('cinema', 'movie')), !tv && lane('soon', 'בקרוב בקולנוע', () => tmdb.row('soon', 'movie')),
+    invite(a), lane('p:' + type, 'פופולרי השבוע', pop), genreRow(type), invite(b),
+    lane('i:' + type, tv ? 'סדרות ישראליות' : 'סרטים ישראליים', () => tmdb.row('israel', type)), lane('t:' + type, 'הכי מדורגים בכל הזמנים', () => tmdb.row('top', type))];
 }
 const extras = new Map();
 async function extraFor(s) {
@@ -366,7 +418,9 @@ async function extraFor(s) {
     if (shows.has(s.id)) save(L.refresh(shows.get(s.id), ids, Date.now()));
   }
   const x = await tmdb.show(ids);
-  extras.set(s.id, x); return x;
+  extras.set(s.id, x);
+  if (x && shows.has(s.id) && shows.get(s.id).tmdb !== x.id) save({ ...shows.get(s.id), tmdb: x.id });
+  return x;
 }
 async function loadExtra(s) {
   if (!tmdb.on || extras.has(s.id)) return;

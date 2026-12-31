@@ -146,14 +146,19 @@ export function withMovies(s, movies) {
   return { ...s, movies: seen.length, minutes: s.minutes + seen.reduce((a, m) => a + (m.runtime || 0), 0), rated: s.rated + movies.filter(m => m.rate).length };
 }
 // Suggestions that come up for several liked shows go first; what is already in the list stays out.
-export function recommend(lists, owned, max = 15) {
+export function recommend(lists, owned, max = 15, ownedIds = new Set()) {
   const have = new Set(owned.map(plain)), seen = new Map();
   lists.forEach(l => l.forEach((c, i) => {
-    if (have.has(plain(c.name)) || have.has(plain(c.orig))) return;
+    if (ownedIds.has(c.id) || have.has(plain(c.name)) || have.has(plain(c.orig))) return;
     const x = seen.get(c.id) || { c, score: 0 };
     x.score += 1 + 1 / (i + 2); seen.set(c.id, x);
   }));
   return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, max).map(x => x.c);
+}
+// The liked title a row is built around changes every day; the other seeds feed the general row.
+export function daily(list, now) {
+  const d = new Date(now), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  return list.length ? list[day % list.length] : null;
 }
 export const seeds = (shows, max = 3) => shows.filter(s => Object.keys(s.watched).length || s.fav)
   .sort((a, b) => (b.fav ? 2 : 0) + (b.rate || 2.5) - (a.fav ? 2 : 0) - (a.rate || 2.5) || lastSeen(b) - lastSeen(a)).slice(0, max);

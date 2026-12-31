@@ -19,3 +19,5 @@ export const trending = async () => { const r = await get('/trending'); return {
 export const movie = async id => { const r = await get('/movie/' + Number(id)); return { ...card(r), more: r.more.map(card) }; };
 export const show = async s => { const r = await get(`/show?imdb=${encodeURIComponent(s.imdb || '')}&tvdb=${encodeURIComponent(s.tvdb || '')}`); return r.id ? { ...r, more: r.more.map(card) } : null; };
 export const ids = id => get('/ids/' + Number(id));
+export const row = async (type, kind, query = '') => (await get(`/row/${type}/${kind}${query && '?' + query}`)).list.map(card);
+export const services = async () => (await get('/services')).list;
