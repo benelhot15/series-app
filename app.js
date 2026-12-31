@@ -50,7 +50,7 @@ function release(at) {
 }
 const hue = s => `--h:${s.id * 47 % 360}`;
 const poster = (s, cls = 'poster') => s.img
-  ? h('img', { class: cls, src: s.img, alt: '', loading: 'lazy' })
+  ? h('img', { class: cls, src: s.img, alt: '', loading: 'lazy', decoding: 'async' })
   : h('div', { class: cls + ' blank', style: hue(s), 'aria-hidden': 'true' }, h('span', { dir: 'auto' }, s.name));
 // The small picture shows at once; the full-size one fades in over it.
 function backdrop(s) {
@@ -102,6 +102,7 @@ function remove(s) {
   toast(`${s.name} הוסרה מהרשימה`, 'ביטול', () => { save(s); render(); });
 }
 // A tab starts afresh; a show or movie remembers what it was opened from.
+let canSwipe = () => {};
 function go(v) { trail = []; from = v; turn(v); }
 function enter(v, id) { trail.push({ view, id: openId, y: scrollY, nodes: [...main.childNodes] }); turn(v, id); }
 function back() {
@@ -216,7 +217,7 @@ function meView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 12.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 13.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 const hits = () => {
@@ -378,15 +379,17 @@ function lane(f, side) {
   const tail = ghosts(2);
   let drawn = 0;
   // Draws up to `count` tiles; the rest wait until the row is scrolled.
-  const draw = count => { const l = f.shown().slice(0, count); tail.forEach(g => g.remove()); if (!drawn) rail.replaceChildren(); rail.append(...l.slice(drawn).map(feedTile(f))); drawn = Math.max(drawn, l.length); if (f.more || f.shown().length > drawn) rail.append(...tail); };
+  const draw = count => { const l = f.shown().slice(0, count); if (!drawn) rail.replaceChildren(...tail); tail[0].before(...l.slice(drawn).map(feedTile(f))); drawn = Math.max(drawn, l.length); if (!f.more && f.shown().length <= drawn) tail.forEach(g => g.remove()); };
   const grow = count => (f.page && f.shown().length >= count ? Promise.resolve() : f.fill(count)).then(() => { draw(count); if (!drawn) box.remove(); }, () => { if (!drawn) box.remove(); });
   rail.append(...ghosts(3));
-  whenNear(box, () => { if (f.page) draw(6); if (drawn < 6) grow(6); });
-  let busy = false;
-  // In a Hebrew page scrollLeft runs from 0 down to a negative end.
+  whenNear(box, () => { if (f.page) draw(10); if (drawn < 10) grow(10); });
+  let busy = false, moved = false;
+  // Once a row is being scrolled, its posters load ahead of being seen.
+  const ahead = () => { for (const i of rail.querySelectorAll('img[loading=lazy]')) i.loading = 'eager'; };
   rail.addEventListener('scroll', () => {
-    if (busy || !drawn || !(f.more || f.shown().length > drawn) || rail.scrollWidth - rail.clientWidth - Math.abs(rail.scrollLeft) > 500) return;
-    busy = true; grow(drawn + 8).finally(() => { busy = false; });
+    if (!moved) { moved = true; ahead(); }
+    if (busy || !drawn || !(f.more || f.shown().length > drawn) || rail.scrollWidth - rail.clientWidth - rail.scrollLeft > 1100) return;
+    busy = true; grow(drawn + 10).finally(() => { busy = false; ahead(); });
   }, { passive: true });
   return box;
 }
@@ -547,6 +550,7 @@ function render() {
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
   if (cur) pills.scrollLeft = cur.offsetLeft - pills.clientWidth / 2 + cur.clientWidth / 2;
   for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.v === from);
+  canSwipe(trail.length > 0);
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => { go(b.dataset.v); if (view === 'search') $('q').focus(); });
 
@@ -568,12 +572,13 @@ async function update() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view !== 'search') render(); update(); } });
 render(); update();
 // While a page is dragged away, the one it was opened from shows beneath it as it was.
-edgeBack(main, () => {
+canSwipe = edgeBack(main, () => {
   const t = trail.at(-1);
   if (!t) return null;
   const old = h('main', { class: t.view, style: `top:${-t.y}px` }, t.nodes);
   return h('div', { class: 'under', 'aria-hidden': 'true', inert: true }, old);
 }, () => { back(); main.classList.remove('enter'); });
+canSwipe(trail.length > 0);
 function follow(id) { if (shows.has(id)) openShow(id); else go('calendar'); }
 const at = location.hash.match(/^#(?:show-(\d+)|calendar)$/);
 if (at) { history.replaceState(null, '', './'); follow(Number(at[1])); }

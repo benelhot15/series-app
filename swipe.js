@@ -1,4 +1,5 @@
 // Back by dragging from the right edge to the left, as iPhones do in Hebrew.
+// Returns a function that turns it on and off.
 // page: the element that moves. under(): a node showing what lies beneath, or null when there is nowhere to go back to.
 const EDGE = 32, still = matchMedia('(prefers-reduced-motion: reduce)');
 export function edgeBack(page, under, back) {
@@ -16,7 +17,7 @@ export function edgeBack(page, under, back) {
     const t = e.touches[0];
     if (innerWidth - t.clientX <= EDGE) { start = { x: t.clientX, y: t.clientY }; last = { x: t.clientX, at: e.timeStamp }; dx = speed = 0; }
   }, { passive: true });
-  document.addEventListener('touchmove', e => {
+  const move = e => {
     if (!start) return;
     const t = e.touches[0], x = start.x - t.clientX, y = Math.abs(t.clientY - start.y);
     if (!below) {
@@ -29,7 +30,7 @@ export function edgeBack(page, under, back) {
     if (e.timeStamp > last.at) speed = (last.x - t.clientX) / (e.timeStamp - last.at);
     last = { x: t.clientX, at: e.timeStamp };
     dx = Math.max(0, x); place(dx);
-  }, { passive: false });
+  };
   const end = cancelled => {
     if (start && below) {
       if (!cancelled && (dx > innerWidth * 0.35 || (speed > 0.4 && dx > 30))) settle(innerWidth, back); else settle(0);
@@ -38,4 +39,7 @@ export function edgeBack(page, under, back) {
   };
   document.addEventListener('touchend', () => end(false));
   document.addEventListener('touchcancel', () => end(true));
+  // A listener that may block scrolling makes the phone wait for it on every scroll, so it is there only where one can go back.
+  let on = false;
+  return want => { if (on !== want) { on = want; document[on ? 'addEventListener' : 'removeEventListener']('touchmove', move, { passive: false }); } };
 }
