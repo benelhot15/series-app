@@ -62,3 +62,15 @@ test('calendar: today on, grouped by day, undated left out', () => {
   const d = L.calendar([show([ep(1, 1, 1, '2026-05-01T12:00:00Z'), ep(2, 1, 2, '2026-06-01T10:00:00Z'), ep(3, 1, 3, '2026-06-03T12:00:00Z'), ep(4, 1, 4, null)]), show([ep(9, 1, 1, '2026-06-03T11:00:00Z')], {}, { id: 2 })], now);
   assert.deepEqual(d.map(x => x.map(y => y.ep.id)), [[2], [9, 3]]);
 });
+test('refresh and restore keep ratings and favourite', () => {
+  const s = show(eps, { 1: 5 }, { rate: 4, rates: { 1: 3 }, fav: true });
+  const r = L.refresh(s, { id: 1, name: 'B', eps }, now); assert.deepEqual([r.rate, r.rates, r.fav, r.fetched], [4, { 1: 3 }, true, now]);
+  const m = L.mergeShow(show(eps, {}, { rates: { 2: 5 }, fav: false }), s); assert.deepEqual([m.rate, m.rates, m.fav], [4, { 1: 3, 2: 5 }, false]);
+});
+test('stats: time, bulk marks left out of the months, badges', () => {
+  const at = Date.parse('2026-05-20T12:00:00Z'), e = [1, 2, 3, 4, 5, 6].map(i => ({ ...ep(i, 1, i, '2026-01-01'), r: i === 6 ? null : 60 }));
+  const s = L.stats([show(e, { 1: at, 2: at, 3: at, 4: at, 5: at + 1, 6: at + 2 }, { status: 'Ended', rate: 3 })], now);
+  assert.deepEqual([s.eps, s.minutes, s.bulk, s.finished, s.bestDay, s.rated, s.months.map(m => m.n)], [6, 360, 4, 1, 2, 1, [0, 0, 0, 0, 2, 0]]);
+  assert.equal(L.badges(s).filter(b => b.got).length, 3);
+  assert.deepEqual(L.stats([], now).top, []);
+});

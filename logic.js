@@ -49,9 +49,9 @@ export function mark(show, ids, on, now) {
   return { ...show, watched };
 }
 
-// New facts from the service; what the person marked always stays.
+// New facts from the service; everything the person added (marks, ratings, favourite) stays.
 export const refresh = (old, fresh, now) =>
-  ({ ...fresh, eps: fresh.eps.length ? fresh.eps : old.eps, watched: old.watched, added: old.added, fetched: now });
+  ({ ...old, ...fresh, eps: fresh.eps.length ? fresh.eps : old.eps, fetched: now });
 
 export const isStale = (show, now) =>
   now - (show.fetched || 0) > (show.status === 'Ended' ? 7 * 864e5 : 6 * 36e5);
@@ -86,7 +86,7 @@ export function readBackup(text) {
   return d.shows;
 }
 // Restoring never loses marks made since the backup.
-export const mergeShow = (cur, old) => cur ? { ...cur, watched: { ...old.watched, ...cur.watched } } : old;
+export const mergeShow = (cur, old) => cur ? { ...cur, watched: { ...old.watched, ...cur.watched }, rates: { ...old.rates, ...cur.rates }, rate: cur.rate || old.rate || 0, fav: cur.fav ?? old.fav ?? false } : old;
 
 export const isHebrew = q => /[\u05d0-\u05ea]/.test(q);
 const bare = t => t.replace(/\s*\([^)]*\)\s*$/, '').trim();
@@ -119,3 +119,39 @@ export function mergeHits(direct, titles, lists) {
   const near = (lists[0] || []).slice(0, 4);
   return [...new Map([...direct, ...exact, ...near].map(s => [s.id, s])).values()];
 }
+
+// Four or more marks of one show at the same moment are history being filled in, not viewing.
+const BULK = 4;
+export function stats(shows, now, monthsBack = 6) {
+  const start = new Date(now), months = [];
+  for (let i = monthsBack - 1; i >= 0; i--) months.push({ at: new Date(start.getFullYear(), start.getMonth() - i, 1), n: 0 });
+  const key = d => d.getFullYear() * 12 + d.getMonth(), days = new Map();
+  let eps = 0, minutes = 0, unknown = 0, finished = 0, rated = 0, bulk = 0;
+  const top = [];
+  for (const s of shows) {
+    const seen = s.eps.filter(e => s.watched[e.id]), known = s.eps.filter(e => e.r > 0);
+    const mean = known.length ? known.reduce((a, e) => a + e.r, 0) / known.length : 0;
+    const mins = seen.reduce((a, e) => a + (e.r || mean), 0), same = new Map();
+    for (const e of seen) same.set(s.watched[e.id], (same.get(s.watched[e.id]) || 0) + 1);
+    for (const e of seen) {
+      const t = s.watched[e.id];
+      if (same.get(t) >= BULK) { bulk++; continue; }
+      const d = new Date(t), m = months.find(x => key(x.at) === key(d));
+      if (m) m.n++;
+      days.set(d.toDateString(), (days.get(d.toDateString()) || 0) + 1);
+    }
+    eps += seen.length; minutes += mins; if (!mean) unknown += seen.length;
+    rated += Object.keys(s.rates || {}).length + (s.rate ? 1 : 0);
+    if (s.status === 'Ended' && seen.length && !progress(s, now).left) finished++;
+    if (mins) top.push({ show: s, minutes: mins });
+  }
+  top.sort((a, b) => b.minutes - a.minutes);
+  return { eps, minutes, unknown, finished, rated, bulk, months, top: top.slice(0, 5), bestDay: Math.max(0, ...days.values()), shows: shows.length };
+}
+export const badges = s => [
+  ['ההתחלה', 'פרק ראשון', s.eps, 1], ['נכנסים לקצב', '50 פרקים', s.eps, 50], ['אין כמו ספה', '250 פרקים', s.eps, 250], ['אלוף המסך', '1,000 פרקים', s.eps, 1000],
+  ['יממה שלמה', '24 שעות צפייה', Math.floor(s.minutes / 60), 24], ['מאה שעות', '100 שעות צפייה', Math.floor(s.minutes / 60), 100],
+  ['עד הסוף', 'סדרה שהסתיימה נצפתה במלואה', s.finished, 1], ['סוגרים מעגל', '5 סדרות עד הסוף', s.finished, 5],
+  ['בינג׳', '5 פרקים ביום אחד', s.bestDay, 5], ['אוספים', '10 סדרות ברשימה', s.shows, 10],
+  ['דעה משלי', 'דירוג ראשון', s.rated, 1], ['מבקרי הטלוויזיה', '25 דירוגים', s.rated, 25],
+].map(([name, text, have, need]) => ({ name, text, have: Math.min(have, need), need, got: have >= need }));

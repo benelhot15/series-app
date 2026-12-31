@@ -6,7 +6,7 @@ import * as push from './push.js';
 const $ = id => document.getElementById(id);
 const main = $('main');
 let shows = new Map(store.all().map(s => [s.id, s]));
-let view = 'watch', from = 'watch', openId = null, preview = null, openSeason = null;
+let view = 'watch', from = 'watch', openId = null, preview = null, openSeason = null, openEp = null, filter = 'all';
 let query = '', results = null, searching = false, searchError = false, token = 0, timer;
 
 // Text always goes in as text, never as markup.
@@ -22,7 +22,9 @@ function h(tag, props = {}, ...kids) {
 }
 const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', back: '<path d="M9 5l7 7-7 7"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 21h4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 21h4"/>',
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -96,7 +98,7 @@ function remove(s) {
 }
 function go(v, id = null) {
   if (v === 'show' && view !== 'show') from = view;
-  view = v; openId = id; openSeason = null; $('toast').hidden = true;
+  view = v; openId = id; openSeason = null; openEp = null; $('toast').hidden = true;
   render(); scrollTo(0, 0);
   main.classList.add('enter');
 }
@@ -111,6 +113,10 @@ async function openShow(id) {
   } catch { if (openId === id) toast('לא הצלחתי לטעון את הפרקים'); }
 }
 
+const stars = (value, label, set) => h('div', { class: 'stars', role: 'group', 'aria-label': label }, [1, 2, 3, 4, 5].map(n =>
+  h('button', { class: n <= value ? 'on' : null, 'aria-pressed': String(n === value), 'aria-label': n === 1 ? 'כוכב אחד' : `${n} כוכבים`, onclick: () => set(n === value ? 0 : n) }, icon('star'))));
+function edit(id, change) { if (save({ ...shows.get(id), ...change(shows.get(id)) })) render(); }
+const rateEp = (id, ep, n) => edit(id, s => { const rates = { ...s.rates }; if (n) rates[ep] = n; else delete rates[ep]; return { rates }; });
 const empty = (title, text, label, act) => h('div', { class: 'empty' }, h('div', { class: 'fan', 'aria-hidden': 'true' }, h('i'), h('i'), h('i', {}, icon('check'))),
   h('h2', {}, title), h('p', {}, text), label && h('button', { class: 'cta', onclick: act }, icon('search'), label));
 const left = p => p.left === 1 ? 'נשאר פרק אחד' : `נשארו ${p.left} פרקים`;
@@ -163,17 +169,42 @@ function calendarView() {
 function showsView() {
   const out = [h('h1', { class: 'page' }, 'הסדרות שלי')];
   if (!shows.size) out.push(empty('הרשימה ריקה', 'כל סדרה שתתווסף תופיע כאן.', 'חיפוש סדרה', () => go('search')));
-  const list = [...shows.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const every = [...shows.values()], sec = L.sections(every, Date.now()), only = l => l.map(x => x.show);
+  const by = { all: ['הכול', every], fav: ['מועדפות', every.filter(s => s.fav)], going: ['בצפייה', only(sec.going)], fresh: ['טרם התחלתי', only(sec.fresh)],
+    seen: ['הכול נצפה', only([...sec.waiting, ...sec.done]).filter(s => Object.keys(s.watched).length)] };
+  if (shows.size) out.push(h('div', { class: 'pills', role: 'group', 'aria-label': 'סינון' }, Object.entries(by).map(([k, [name, l]]) =>
+    h('button', { 'aria-pressed': String(k === filter), onclick: () => { filter = k; render(); } }, `${name} ${l.length}`))));
+  const list = by[filter][1].sort((a, b) => a.name.localeCompare(b.name));
+  if (shows.size && !list.length) out.push(h('p', { class: 'note' }, filter === 'fav' ? 'כדי להוסיף סדרה למועדפות, לוחצים על הלב בדף הסדרה.' : 'אין כאן סדרות כרגע.'));
   out.push(h('div', { class: 'wall' }, list.map(s => {
     const p = L.progress(s, Date.now());
     return tile(s, `${p.seen} מתוך ${p.total}`, p.total && !p.left ? h('em', { class: 'full', 'aria-label': 'הושלמה' }, icon('check')) : bar(p));
   })));
-  out.push(h('section', { class: 'backup' }, h('h2', {}, 'גיבוי'),
+  return out;
+}
+const num = n => Math.round(n).toLocaleString('he-IL');
+function meView() {
+  const s = L.stats([...shows.values()], Date.now()), hrs = s.minutes / 60, max = Math.max(1, ...s.months.map(m => m.n)), all = L.badges(s);
+  const time = m => m < 60 ? `${num(m)} דק׳` : `${num(m / 60)} שע׳`;
+  const data = () => [
+    h('section', { class: 'total' }, h('strong', {}, hrs < 1 ? num(s.minutes) : num(hrs)), h('span', {}, hrs < 1 ? 'דקות צפייה' : hrs >= 48 ? `שעות צפייה, שהן כ-${num(hrs / 24)} ימים` : 'שעות צפייה')),
+    h('dl', { class: 'figs' }, [[s.eps, 'פרקים'], [s.shows, 'סדרות'], [s.finished, 'הושלמו']].map(([n, t]) => h('div', {}, h('dt', {}, t), h('dd', {}, num(n))))),
+    s.unknown > 0 && h('small', {}, `הזמן לא כולל ${num(s.unknown)} פרקים שאורכם לא ידוע.`),
+    h('h2', {}, 'פרקים לפי חודש'),
+    s.months.some(m => m.n) ? h('ul', { class: 'cols' }, s.months.map(m => h('li', {}, h('b', {}, num(m.n)), h('i', { style: `height:${m.n / max * 120}px` }), h('small', {}, m.at.toLocaleDateString('he-IL', { month: 'short' }))))) : h('p', { class: 'note' }, 'עוד אין צפייה שוטפת להציג.'),
+    s.bulk > 0 && h('small', {}, 'פרקים שסומנו בבת אחת, כמו עונה שלמה, נספרים בסך הכול אבל לא בגרף.'),
+    s.top.length > 0 && [h('h2', {}, 'הכי הרבה זמן'), h('ul', { class: 'tops' }, s.top.map(({ show, minutes }) => h('li', {}, h('button', { onclick: () => openShow(show.id) },
+      h('span', {}, h('bdi', {}, show.name), h('b', {}, time(minutes))), h('i', { style: `width:${minutes / s.top[0].minutes * 100}%` })))))],
+  ];
+  return [h('h1', { class: 'page' }, 'הצפייה שלי'),
+    s.eps ? data() : h('p', { class: 'note' }, 'אחרי שיסומנו פרקים, כאן יופיעו הנתונים שלך.'),
+    h('h2', {}, 'תגים', h('small', {}, `${all.filter(b => b.got).length} מתוך ${all.length}`)),
+    h('ul', { class: 'badges' }, all.map(b => h('li', { class: b.got ? 'got' : null }, h('span', { class: 'medal' }, icon(b.got ? 'check' : 'star')), h('b', {}, b.name), h('small', {}, b.text), !b.got && h('small', {}, `${num(b.have)} מתוך ${num(b.need)}`)))),
+    h('section', { class: 'backup' }, h('h2', {}, 'גיבוי'),
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה. גרסה 5.')));
-  return out;
+    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה. גרסה 6.'))];
 }
 const hits = () => {
   if (searching) return h('p', { class: 'note' }, 'מחפש…');
@@ -213,19 +244,23 @@ function showView() {
   openSeason ??= (p.next || p.upcoming || s.eps.at(-1))?.s ?? null;
   const eps = s.eps.filter(e => e.s === openSeason), aired = eps.filter(e => p.aired.has(e.id));
   const all = aired.length > 0 && aired.every(e => full.watched[e.id]);
-  return [back, h('section', { class: 'hero' }, backdrop(s), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, s.name),
+  return [back, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')),
+    h('section', { class: 'hero' }, backdrop(s), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, s.name),
       h('p', { class: 'ep' }, [s.year, s.where].filter(Boolean).join(' · ')),
       mine ? [bar(p), h('small', {}, `${p.seen} מתוך ${p.total} פרקים`)] : h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: e => add(s.id, e.currentTarget) }, icon('plus'), 'הוספה לרשימה')))),
     p.upcoming && h('p', { class: 'soon' }, icon('bell'), h('span', {}, h('b', {}, `פרק חדש ${until(p.upcoming.at)}`), h('small', {}, code(p.upcoming)))),
+    mine && h('div', { class: 'rate' }, h('span', {}, mine.rate ? 'הדירוג שלי' : 'מה דעתך על הסדרה?'), stars(mine.rate || 0, 'דירוג הסדרה', n => edit(s.id, () => ({ rate: n })))),
     s.about && h('details', { class: 'about' }, h('summary', {}, 'על הסדרה'), h('p', { dir: 'auto' }, s.about)),
-    seasons.length > 0 && h('div', { class: 'pills', role: 'group', 'aria-label': 'עונות' }, seasons.map(n => h('button', { 'aria-pressed': String(n === openSeason), onclick: () => { openSeason = n; render(); } }, `עונה ${n}`))),
+    seasons.length > 0 && h('div', { class: 'pills', role: 'group', 'aria-label': 'עונות' }, seasons.map(n => h('button', { 'aria-pressed': String(n === openSeason), onclick: () => { openSeason = n; openEp = null; render(); } }, `עונה ${n}`))),
     aired.length > 0 && h('div', { class: 'shead' }, h('small', {}, `${aired.filter(e => full.watched[e.id]).length} מתוך ${eps.length} נצפו`),
       mine && h('button', { class: 'all', onclick: () => setMarks(s.id, aired.filter(e => all || !full.watched[e.id]).map(e => e.id), !all) }, all ? 'ביטול סימון העונה' : 'סימון כל העונה')),
     h('ol', {}, eps.map(e => {
-      const on = !!full.watched[e.id], ok = p.aired.has(e.id);
-      return h('li', { class: on ? 'seen' : ok ? null : 'future' }, h('span', { class: 'still' }, e.i ? h('img', { src: e.i, alt: '', loading: 'lazy' }) : h('b', {}, String(e.n))),
-        h('span', { class: 'txt' }, h('strong', {}, h('span', { class: 'n' }, String(e.n)), h('bdi', {}, e.t || `פרק ${e.n}`)), h('small', { class: ok ? null : 'when' }, ok ? (e.at ? date(e.at) : 'אין תאריך') : release(e.at))),
-        mine && ok && h('button', { class: 'round tick' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': `${code(e)} נצפה`, onclick: () => setMarks(s.id, [e.id], !on) }, icon('check')));
+      const on = !!full.watched[e.id], ok = p.aired.has(e.id), mark = mine?.rates?.[e.id] || 0, wide = mine && ok && openEp === e.id;
+      const line = [h('span', { class: 'still' }, e.i ? h('img', { src: e.i, alt: '', loading: 'lazy' }) : h('b', {}, String(e.n))),
+        h('span', { class: 'txt' }, h('strong', {}, h('span', { class: 'n' }, String(e.n)), h('bdi', {}, e.t || `פרק ${e.n}`)), h('small', { class: ok ? null : 'when' }, ok ? (e.at ? date(e.at) : 'אין תאריך') : release(e.at)), mark > 0 && h('small', { class: 'mine', 'aria-label': `דירגת ${mark} מתוך 5` }, '★'.repeat(mark)))];
+      return h('li', { class: on ? 'seen' : ok ? null : 'future' }, mine && ok ? h('button', { class: 'body', 'aria-expanded': String(wide), onclick: () => { openEp = wide ? null : e.id; render(); } }, line) : h('span', { class: 'body' }, line),
+        mine && ok && h('button', { class: 'round tick' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': `${code(e)} נצפה`, onclick: () => setMarks(s.id, [e.id], !on) }, icon('check')),
+        wide && h('div', { class: 'more' }, h('small', {}, on ? `סומן ב-${date(full.watched[e.id])}` : 'מה דעתך על הפרק?'), stars(mark, `דירוג ${code(e)}`, n => rateEp(s.id, e.id, n))));
     })),
     mine && h('button', { class: 'remove', onclick: () => remove(mine) }, 'הסרה מהרשימה')];
 }
@@ -248,8 +283,8 @@ $('file').addEventListener('change', async e => {
 });
 
 function render() {
-  const made = { watch: watchView, shows: showsView, calendar: calendarView, search: searchView, show: showView }[view]();
-  main.replaceChildren(...made.flat().filter(Boolean));
+  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView }[view]();
+  main.replaceChildren(...made.flat(3).filter(Boolean));
   main.className = view;
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
   if (cur) pills.scrollLeft = cur.offsetLeft - pills.clientWidth / 2 + cur.clientWidth / 2;
