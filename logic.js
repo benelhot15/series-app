@@ -12,6 +12,7 @@ export function packShow(raw) {
     year: raw.premiered ? raw.premiered.slice(0, 4) : '',
     where: raw.webChannel?.name || raw.network?.name || '',
     img: raw.image?.medium?.replace(/^http:/, 'https:') || null,
+    imdb: raw.externals?.imdb || null, tvdb: raw.externals?.thetvdb || null,
     genres: raw.genres || [],
     about: (raw.summary || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').trim(),
     eps: raw._embedded?.episodes?.map(packEpisode).sort((a, b) => a.s - b.s || a.n - b.n) || [],
@@ -83,8 +84,11 @@ export function readBackup(text) {
   if (d?.app !== 'series-tracker' || !Array.isArray(d.shows)) throw new Error('not a backup');
   for (const s of d.shows)
     if (!Number.isInteger(s?.id) || typeof s.name !== 'string' || !Array.isArray(s.eps) || !s.watched || typeof s.watched !== 'object') throw new Error('bad show');
-  return d.shows;
+  const movies = Array.isArray(d.movies) ? d.movies : [];
+  for (const m of movies) if (!Number.isInteger(m?.id) || typeof m.name !== 'string') throw new Error('bad movie');
+  return { shows: d.shows, movies };
 }
+export const mergeMovie = (cur, old) => cur ? { ...cur, watched: cur.watched || old.watched || 0, rate: cur.rate || old.rate || 0, fav: cur.fav || old.fav || false } : old;
 // Restoring never loses marks made since the backup.
 export const mergeShow = (cur, old) => cur ? { ...cur, watched: { ...old.watched, ...cur.watched }, rates: { ...old.rates, ...cur.rates }, rate: cur.rate || old.rate || 0, fav: cur.fav ?? old.fav ?? false } : old;
 
@@ -102,17 +106,6 @@ export function localTitles(names, q) {
   return { exact: same.length > 0, titles: [...new Set(hits.map(n => n[1]))].slice(0, 4) };
 }
 
-// English names to look for, from Hebrew Wikipedia pages; likely series come first.
-export function englishTitles(pages, q, max = 4) {
-  const rank = p => {
-    const en = p.langlinks[0].title, tv = /סדר(ה|ת)/.test(p.title + (p.description || '')) || /TV series|miniseries/i.test(en);
-    return (plain(p.title) === plain(q) ? 0 : plain(p.title).startsWith(plain(q)) ? 2 : 4) + (tv ? 0 : 1);
-  };
-  const names = pages.filter(p => p.langlinks?.[0]?.title)
-    .filter(p => !/^list of|\bseason \d|\((film|video game|actor|actress)[^)]*\)$/i.test(p.langlinks[0].title))
-    .sort((a, b) => rank(a) - rank(b) || a.index - b.index).map(p => bare(p.langlinks[0].title));
-  return [...new Map(names.map(n => [plain(n), n])).values()].slice(0, max);
-}
 // Direct finds, then exact matches of each English name, then near ones for the likeliest name.
 export function mergeHits(direct, titles, lists) {
   const exact = titles.flatMap((t, i) => lists[i].filter(s => plain(s.name) === plain(t)));
@@ -148,7 +141,24 @@ export function stats(shows, now, monthsBack = 6) {
   top.sort((a, b) => b.minutes - a.minutes);
   return { eps, minutes, unknown, finished, rated, bulk, months, top: top.slice(0, 5), bestDay: Math.max(0, ...days.values()), shows: shows.length };
 }
+export function withMovies(s, movies) {
+  const seen = movies.filter(m => m.watched);
+  return { ...s, movies: seen.length, minutes: s.minutes + seen.reduce((a, m) => a + (m.runtime || 0), 0), rated: s.rated + movies.filter(m => m.rate).length };
+}
+// Suggestions that come up for several liked shows go first; what is already in the list stays out.
+export function recommend(lists, owned, max = 15) {
+  const have = new Set(owned.map(plain)), seen = new Map();
+  lists.forEach(l => l.forEach((c, i) => {
+    if (have.has(plain(c.name)) || have.has(plain(c.orig))) return;
+    const x = seen.get(c.id) || { c, score: 0 };
+    x.score += 1 + 1 / (i + 2); seen.set(c.id, x);
+  }));
+  return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, max).map(x => x.c);
+}
+export const seeds = (shows, max = 3) => shows.filter(s => Object.keys(s.watched).length || s.fav)
+  .sort((a, b) => (b.fav ? 2 : 0) + (b.rate || 2.5) - (a.fav ? 2 : 0) - (a.rate || 2.5) || lastSeen(b) - lastSeen(a)).slice(0, max);
 export const badges = s => [
+  ['ערב סרט', 'סרט ראשון', s.movies || 0, 1], ['אוהבי קולנוע', '25 סרטים', s.movies || 0, 25],
   ['ההתחלה', 'פרק ראשון', s.eps, 1], ['נכנסים לקצב', '50 פרקים', s.eps, 50], ['אין כמו ספה', '250 פרקים', s.eps, 250], ['אלוף המסך', '1,000 פרקים', s.eps, 1000],
   ['יממה שלמה', '24 שעות צפייה', Math.floor(s.minutes / 60), 24], ['מאה שעות', '100 שעות צפייה', Math.floor(s.minutes / 60), 100],
   ['עד הסוף', 'סדרה שהסתיימה נצפתה במלואה', s.finished, 1], ['סוגרים מעגל', '5 סדרות עד הסוף', s.finished, 5],

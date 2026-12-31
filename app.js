@@ -2,12 +2,14 @@ import * as L from './logic.js';
 import * as api from './api.js';
 import * as store from './store.js';
 import * as push from './push.js';
+import * as tmdb from './tmdb.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
 let shows = new Map(store.all().map(s => [s.id, s]));
-let view = 'watch', from = 'watch', openId = null, preview = null, openSeason = null, openEp = null, filter = 'all';
-let query = '', results = null, searching = false, searchError = false, token = 0, timer;
+let movies = new Map(store.movies().map(m => [m.id, m]));
+let view = 'watch', from = 'watch', trail = [], kind = 'shows', film = null, openId = null, preview = null, openSeason = null, openEp = null, filter = 'all';
+let query = '', results = null, films = null, searching = false, searchError = false, token = 0, timer;
 
 // Text always goes in as text, never as markup.
 function h(tag, props = {}, ...kids) {
@@ -50,7 +52,7 @@ const poster = (s, cls = 'poster') => s.img
 // The small picture shows at once; the full-size one fades in over it.
 function backdrop(s) {
   if (!s.img) return h('div', { class: 'art blank', style: hue(s), 'aria-hidden': 'true' });
-  const big = h('img', { src: s.img.replace('medium_portrait', 'original_untouched'), alt: '', class: 'big' });
+  const big = h('img', { src: s.img.replace('medium_portrait', 'original_untouched').replace('/w342/', '/w780/'), alt: '', class: 'big' });
   const ready = () => big.classList.add('in');
   big.addEventListener('load', ready); if (big.complete && big.naturalWidth) ready();
   return h('div', { class: 'art', 'aria-hidden': 'true' }, h('img', { src: s.img, alt: '' }), big);
@@ -96,20 +98,27 @@ function remove(s) {
   store.drop(s.id); shows.delete(s.id); push.sync([...shows.values()]); go('shows');
   toast(`${s.name} הוסרה מהרשימה`, 'ביטול', () => { save(s); render(); });
 }
-function go(v, id = null) {
-  if (v === 'show' && view !== 'show') from = view;
+// A tab starts afresh; a show or movie remembers what it was opened from.
+function go(v) { trail = []; from = v; turn(v); }
+function enter(v, id) { trail.push({ view, id: openId, y: scrollY }); turn(v, id); }
+function back() {
+  const t = trail.pop() || { view: from };
+  if (t.view === 'show') openShow(t.id, true); else if (t.view === 'movie') openMovie(t.id, true); else turn(t.view);
+  scrollTo(0, t.y || 0);
+}
+function turn(v, id = null) {
   view = v; openId = id; openSeason = null; openEp = null; $('toast').hidden = true;
   render(); scrollTo(0, 0);
   main.classList.add('enter');
 }
-async function openShow(id) {
+async function openShow(id, returning) {
   const known = shows.has(id);
   preview = known ? null : results?.find(r => r.id === id) || null;
-  go('show', id);
-  if (known) return;
+  (returning ? turn : enter)('show', id);
+  if (known) return loadExtra(shows.get(id));
   try {
     const s = await api.load(id);
-    if (openId === id && view === 'show') { preview = s; render(); }
+    if (openId === id && view === 'show') { preview = s; render(); loadExtra(s); }
   } catch { if (openId === id) toast('לא הצלחתי לטעון את הפרקים'); }
 }
 
@@ -166,8 +175,8 @@ function calendarView() {
     days.flatMap(list => { const [a, b] = day(list[0].ep.at); return [h('h2', {}, a, b && h('small', {}, b)), h('div', { class: 'rows' }, list.map(({ show, ep }) =>
       h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => openShow(show.id) }, poster(show), h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, show.name), h('span', {}, code(ep)), ep.t && ep.t !== 'TBA' && h('small', {}, h('bdi', {}, ep.t)))))))]; })];
 }
-function showsView() {
-  const out = [h('h1', { class: 'page' }, 'הסדרות שלי')];
+function seriesView() {
+  const out = [h('h1', { class: 'page' }, 'הסדרות שלי'), segment()];
   if (!shows.size) out.push(empty('הרשימה ריקה', 'כל סדרה שתתווסף תופיע כאן.', 'חיפוש סדרה', () => go('search')));
   const every = [...shows.values()], sec = L.sections(every, Date.now()), only = l => l.map(x => x.show);
   const by = { all: ['הכול', every], fav: ['מועדפות', every.filter(s => s.fav)], going: ['בצפייה', only(sec.going)], fresh: ['טרם התחלתי', only(sec.fresh)],
@@ -184,11 +193,11 @@ function showsView() {
 }
 const num = n => Math.round(n).toLocaleString('he-IL');
 function meView() {
-  const s = L.stats([...shows.values()], Date.now()), hrs = s.minutes / 60, max = Math.max(1, ...s.months.map(m => m.n)), all = L.badges(s);
+  const s = L.withMovies(L.stats([...shows.values()], Date.now()), [...movies.values()]), hrs = s.minutes / 60, max = Math.max(1, ...s.months.map(m => m.n)), all = L.badges(s);
   const time = m => m < 60 ? `${num(m)} דק׳` : `${num(m / 60)} שע׳`;
   const data = () => [
     h('section', { class: 'total' }, h('strong', {}, hrs < 1 ? num(s.minutes) : num(hrs)), h('span', {}, hrs < 1 ? 'דקות צפייה' : hrs >= 48 ? `שעות צפייה, שהן כ-${num(hrs / 24)} ימים` : 'שעות צפייה')),
-    h('dl', { class: 'figs' }, [[s.eps, 'פרקים'], [s.shows, 'סדרות'], [s.finished, 'הושלמו']].map(([n, t]) => h('div', {}, h('dt', {}, t), h('dd', {}, num(n))))),
+    h('dl', { class: 'figs' }, [[s.eps, 'פרקים'], [s.shows, 'סדרות'], [s.movies, 'סרטים']].map(([n, t]) => h('div', {}, h('dt', {}, t), h('dd', {}, num(n))))),
     s.unknown > 0 && h('small', {}, `הזמן לא כולל ${num(s.unknown)} פרקים שאורכם לא ידוע.`),
     h('h2', {}, 'פרקים לפי חודש'),
     s.months.some(m => m.n) ? h('ul', { class: 'cols' }, s.months.map(m => h('li', {}, h('b', {}, num(m.n)), h('i', { style: `height:${m.n / max * 120}px` }), h('small', {}, m.at.toLocaleDateString('he-IL', { month: 'short' }))))) : h('p', { class: 'note' }, 'עוד אין צפייה שוטפת להציג.'),
@@ -197,19 +206,22 @@ function meView() {
       h('span', {}, h('bdi', {}, show.name), h('b', {}, time(minutes))), h('i', { style: `width:${minutes / s.top[0].minutes * 100}%` })))))],
   ];
   return [h('h1', { class: 'page' }, 'הצפייה שלי'),
-    s.eps ? data() : h('p', { class: 'note' }, 'אחרי שיסומנו פרקים, כאן יופיעו הנתונים שלך.'),
+    s.eps || s.movies ? data() : h('p', { class: 'note' }, 'אחרי שיסומנו פרקים או סרטים, כאן יופיעו הנתונים שלך.'),
     h('h2', {}, 'תגים', h('small', {}, `${all.filter(b => b.got).length} מתוך ${all.length}`)),
     h('ul', { class: 'badges' }, all.map(b => h('li', { class: b.got ? 'got' : null }, h('span', { class: 'medal' }, icon(b.got ? 'check' : 'star')), h('b', {}, b.name), h('small', {}, b.text), !b.got && h('small', {}, `${num(b.have)} מתוך ${num(b.need)}`)))),
     h('section', { class: 'backup' }, h('h2', {}, 'גיבוי'),
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
-    h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size }, 'שמירת גיבוי'),
+    h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה. גרסה 6.'))];
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 7.'),
+    h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 const hits = () => {
+  if (query.trim().length < 2) return discover();
+  if (kind === 'movies') return films === undefined ? h('p', { class: 'note' }, 'מחפש…') : filmHits();
   if (searching) return h('p', { class: 'note' }, 'מחפש…');
   if (searchError) return h('p', { class: 'note' }, 'החיפוש נכשל. כדאי לבדוק את החיבור ולנסות שוב.');
-  if (!results) return h('p', { class: 'note' }, 'אפשר לחפש בעברית או באנגלית.');
+  if (!results) return null;
   if (!results.length && results.failed) return h('p', { class: 'note' }, 'התרגום מעברית לא זמין כרגע. אפשר לחפש את השם באנגלית.');
   if (!results.length) return h('p', { class: 'note' }, 'לא נמצאה סדרה בשם הזה. כדאי לנסות את השם המקורי באנגלית.');
   return h('div', { class: 'rows' }, results.map(s => h('article', { class: 'row' },
@@ -218,39 +230,164 @@ const hits = () => {
     shows.has(s.id) ? h('span', { class: 'round on in', role: 'img', 'aria-label': 'כבר ברשימה' }, icon('check'))
       : h('button', { class: 'round add', 'aria-label': `הוספת ${s.name}`, onclick: e => add(s.id, e.currentTarget) }, icon('plus')))));
 };
-const drawHits = () => $('hits')?.replaceChildren(hits());
+const drawHits = () => $('hits')?.replaceChildren(...[segment(), hits()].flat().filter(Boolean));
 function onType(e) {
   query = e.target.value; clearTimeout(timer); const mine = ++token, q = query.trim();
   searchError = false;
-  if (q.length < 2) { results = null; searching = false; return drawHits(); }
+  if (q.length < 2) { results = films = null; searching = false; return drawHits(); }
   timer = setTimeout(async () => {
-    searching = true; drawHits();
+    searching = true; films = undefined; drawHits();
+    // Each kind shows as soon as it arrives, so that one slow service holds up only its own list.
+    const extra = tmdb.on ? tmdb.search(q) : Promise.reject(new Error('off'));
+    extra.then(x => x.movies, () => null).then(f => { if (mine === token) { films = f; if (kind === 'movies') drawHits(); } });
     let r = null, bad = false;
-    try { r = await api.search(q); } catch { bad = true; }
+    try { r = await api.search(q, extra); } catch { bad = true; }
     if (mine !== token) return;
     searching = false; searchError = bad; results = r; drawHits();
   }, L.isHebrew(q) ? 600 : 350);
 }
 const searchView = () => [h('h1', { class: 'page' }, 'חיפוש'),
-  h('label', { class: 'field' }, icon('search'), h('input', { id: 'q', type: 'search', dir: 'auto', placeholder: 'שם הסדרה', 'aria-label': 'חיפוש סדרה', value: query, autocomplete: 'off', oninput: onType })),
-  h('div', { id: 'hits', 'aria-live': 'polite' }, hits())];
+  h('label', { class: 'field' }, icon('search'), h('input', { id: 'q', type: 'search', dir: 'auto', placeholder: 'סדרה או סרט', 'aria-label': 'חיפוש סדרה או סרט', value: query, autocomplete: 'off', oninput: onType })),
+  h('div', { id: 'hits', 'aria-live': 'polite' }, segment(), hits())];
+
+// Movies
+function saveMovie(m) {
+  try { store.putMovie(m); } catch { toast('האחסון במכשיר מלא, השינוי לא נשמר'); return false; }
+  movies.set(m.id, m); return true;
+}
+const keep = m => ({ id: m.id, name: m.name, orig: m.orig, year: m.year, img: m.img, release: m.release || null, runtime: m.runtime || null, watched: 0, rate: 0, fav: false, added: Date.now() });
+function editMovie(id, change, text) {
+  const was = movies.get(id);
+  if (!saveMovie({ ...was, ...change })) return;
+  render();
+  if (text) toast(text, 'ביטול', () => { saveMovie(was); render(); });
+}
+async function addMovie(id, change = {}, btn) {
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try {
+    if (saveMovie({ ...keep(await tmdb.movie(id)), ...change })) toast(change.watched ? 'הסרט סומן כנצפה' : 'הסרט נוסף לרשימה');
+  } catch { toast('ההוספה נכשלה. כדאי לבדוק את החיבור ולנסות שוב'); }
+  render();
+}
+function removeMovie(m) {
+  store.dropMovie(m.id); movies.delete(m.id); kind = 'movies'; go('shows');
+  toast(`${m.name} הוסר מהרשימה`, 'ביטול', () => { saveMovie(m); render(); });
+}
+async function openMovie(id, returning) {
+  film = movies.get(id) || films?.find(m => m.id === id) || null;
+  (returning ? turn : enter)('movie', id);
+  try {
+    const m = await tmdb.movie(id), mine = movies.get(id);
+    if (mine && (mine.release !== m.release || mine.runtime !== m.runtime || mine.img !== m.img)) saveMovie({ ...mine, release: m.release, runtime: m.runtime, img: m.img });
+    if (view === 'movie' && openId === id) { film = m; render(); }
+  } catch { if (view === 'movie' && openId === id) toast('לא הצלחתי לטעון את פרטי הסרט'); }
+}
+async function openTv(c, btn) {
+  btn.classList.add('busy');
+  let s = null, bad = false;
+  try { s = await api.fromTmdb(c.id); } catch { bad = true; }
+  btn.classList.remove('busy');
+  if (!btn.isConnected) return;
+  if (s) openShow(s.id); else toast(bad ? 'לא הצלחתי לפתוח. כדאי לבדוק את החיבור' : 'לסדרה הזאת עוד אין רשימת פרקים');
+}
+const out = m => !m.release || Date.parse(m.release) <= Date.now();
+const segment = () => tmdb.on && h('div', { class: 'seg', role: 'group', 'aria-label': 'סוג' }, [['shows', 'סדרות'], ['movies', 'סרטים']].map(([k, t]) =>
+  h('button', { 'aria-pressed': String(kind === k), onclick: () => { kind = k; if (view === 'search') drawHits(); else render(); } }, t)));
+const backButton = () => h('button', { class: 'back', 'aria-label': 'חזרה', onclick: back }, icon('back'));
+const cardTile = (c, open, line, badge) => h('button', { class: 'tile', onclick: e => open(c, e.currentTarget) }, h('span', { class: 'frame' }, poster(c), badge), h('strong', { dir: 'auto' }, c.name), h('small', {}, line ?? c.year));
+const showMovie = c => openMovie(c.id);
+const rail = (title, list, open) => list?.length > 0 && [h('h2', {}, title), h('div', { class: 'rail' }, list.map(c => cardTile(c, open)))];
+function watchOn(p) {
+  const chips = list => h('div', { class: 'chips' }, list.map(x => h('span', {}, x.logo && h('img', { src: tmdb.picture(x.logo, 'w92'), alt: '' }), x.name)));
+  return [h('h2', {}, 'איפה צופים'), p?.stream.length || p?.rent.length ? [p.stream.length > 0 && chips(p.stream), p.rent.length > 0 && [h('small', { class: 'sub' }, 'השכרה או קנייה'), chips(p.rent)]].flat()
+    : h('p', { class: 'note' }, 'לא נמצא שירות צפייה בישראל.')].flat();
+}
+function movieView() {
+  const mine = movies.get(openId), m = film || mine;
+  if (!m) return [backButton(), h('p', { class: 'note' }, 'טוען…')];
+  const time = m.runtime && (m.runtime < 60 ? `${m.runtime} דקות` : `${Math.floor(m.runtime / 60)}:${String(m.runtime % 60).padStart(2, '0')} שעות`);
+  const seen = e => mine ? editMovie(m.id, { watched: Date.now() }, 'הסרט סומן כנצפה') : addMovie(m.id, { watched: Date.now() }, e.currentTarget);
+  return [backButton(), mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדף', 'aria-pressed': String(!!mine.fav), onclick: () => editMovie(m.id, { fav: !mine.fav }) }, icon('heart')),
+    h('section', { class: 'hero' }, backdrop(m), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, m.name), m.orig && m.orig !== m.name && h('p', { class: 'ep' }, h('bdi', {}, m.orig)),
+      h('p', { class: 'ep' }, [m.year, time, m.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · ')),
+      h('div', { class: 'acts' }, mine?.watched ? h('button', { class: 'glass', onclick: () => editMovie(m.id, { watched: 0 }, 'הסימון הוסר') }, icon('check'), 'נצפה')
+        : [out(m) && h('button', { class: 'cta', onclick: seen }, icon('check'), 'ראיתי'), !mine && h('button', { class: out(m) ? 'glass' : 'cta', onclick: e => addMovie(m.id, {}, e.currentTarget) }, icon('plus'), 'רוצה לראות')].filter(Boolean)))),
+    !out(m) && h('p', { class: 'soon' }, icon('bell'), h('span', {}, h('b', {}, release(m.release)))),
+    mine?.watched > 0 && h('div', { class: 'rate' }, h('span', {}, mine.rate ? 'הדירוג שלי' : 'מה דעתך על הסרט?'), stars(mine.rate || 0, 'דירוג הסרט', n => editMovie(m.id, { rate: n }))),
+    m.about && h('p', { class: 'plot', dir: 'auto' }, m.about),
+    m.genres && watchOn(m.providers), rail('סרטים דומים', m.more, showMovie),
+    mine && h('button', { class: 'remove', onclick: () => removeMovie(mine) }, 'הסרה מהרשימה')];
+}
+function moviesView() {
+  const all = [...movies.values()].sort((a, b) => b.added - a.added), want = all.filter(m => !m.watched), seen = all.filter(m => m.watched).sort((a, b) => b.watched - a.watched);
+  const wall = (title, list, tileOf) => list.length > 0 && [h('h2', {}, title, h('small', {}, String(list.length))), h('div', { class: 'wall' }, list.map(tileOf))];
+  return [h('h1', { class: 'page' }, 'הסרטים שלי'), segment(),
+    !all.length && empty('עוד אין כאן סרטים', 'מחפשים סרט, ומסמנים אם כבר ראית או שבא לך לראות.', 'חיפוש סרט', () => go('search')),
+    wall('רוצה לראות', want, m => cardTile(m, showMovie, null, !out(m) && h('em', {}, until(m.release)))),
+    wall('ראיתי', seen, m => cardTile(m, showMovie, m.rate ? '★'.repeat(m.rate) : m.year, m.fav && h('em', { class: 'full', 'aria-label': 'מועדף' }, icon('heart'))))].flat();
+}
+const showsView = () => kind === 'movies' && tmdb.on ? moviesView() : seriesView();
+function filmHits() {
+  if (!films) return h('p', { class: 'note' }, 'חיפוש הסרטים לא זמין כרגע. כדאי לנסות שוב.');
+  if (!films.length) return h('p', { class: 'note' }, 'לא נמצא סרט בשם הזה.');
+  return h('div', { class: 'rows' }, films.map(m => h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => openMovie(m.id) }, poster(m),
+    h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, m.name), m.orig !== m.name && h('small', {}, h('bdi', {}, m.orig)), h('small', {}, m.year))),
+    movies.has(m.id) ? h('span', { class: 'round on in', role: 'img', 'aria-label': 'כבר ברשימה' }, icon('check')) : h('button', { class: 'round add', 'aria-label': `הוספת ${m.name}`, onclick: async e => { await addMovie(m.id, {}, e.currentTarget); } }, icon('plus')))));
+}
+
+// Suggestions, shown while nothing is searched
+let hot = null, picks = null, asked = 0;
+async function loadDiscover() {
+  if (!tmdb.on || Date.now() - asked < 6e5) return;
+  asked = Date.now();
+  const likes = L.seeds([...shows.values()]);
+  const [t, ...lists] = await Promise.all([tmdb.trending().catch(() => null), ...likes.map(s => extraFor(s).then(x => x?.more || []).catch(() => []))]);
+  if (!t) asked = 0;
+  hot = t || hot;
+  picks = L.recommend(lists, [...shows.values()].map(s => s.name));
+  if (view === 'search') drawHits();
+}
+function discover() {
+  loadDiscover();
+  const none = !hot && h('p', { class: 'note' }, 'אפשר לחפש בעברית או באנגלית.');
+  if (kind === 'movies') return [none, rail('פופולרי השבוע', hot?.movies, showMovie)].flat();
+  return [none, rail('מומלץ בשבילך', picks, openTv), rail('פופולרי השבוע', hot?.shows, openTv)].flat();
+}
+const extras = new Map();
+async function extraFor(s) {
+  if (extras.has(s.id)) return extras.get(s.id);
+  let ids = s;
+  if (s.imdb === undefined) { // saved before these ids were kept
+    ids = await api.load(s.id);
+    if (shows.has(s.id)) save(L.refresh(shows.get(s.id), ids, Date.now()));
+  }
+  const x = await tmdb.show(ids);
+  extras.set(s.id, x); return x;
+}
+async function loadExtra(s) {
+  if (!tmdb.on || extras.has(s.id)) return;
+  try { await extraFor(s); } catch { return; }
+  if (view === 'show' && openId === s.id) render();
+}
 
 function showView() {
   const mine = shows.get(openId), s = mine || preview;
-  const back = h('button', { class: 'back', 'aria-label': 'חזרה', onclick: () => go(from) }, icon('back'));
-  if (!s) return [back, h('p', { class: 'note' }, 'טוען…')];
+  const close = backButton();
+  if (!s) return [close, h('p', { class: 'note' }, 'טוען…')];
+  const x = extras.get(s.id), about = x?.about || s.about;
   const now = Date.now(), full = mine || { ...s, watched: {} }, p = L.progress(full, now);
   const seasons = [...new Set(s.eps.map(e => e.s))];
   openSeason ??= (p.next || p.upcoming || s.eps.at(-1))?.s ?? null;
   const eps = s.eps.filter(e => e.s === openSeason), aired = eps.filter(e => p.aired.has(e.id));
   const all = aired.length > 0 && aired.every(e => full.watched[e.id]);
-  return [back, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')),
-    h('section', { class: 'hero' }, backdrop(s), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, s.name),
+  return [close, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')),
+    h('section', { class: 'hero' }, backdrop(s), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, s.name), x?.name && x.name !== s.name && h('p', { class: 'ep' }, x.name),
       h('p', { class: 'ep' }, [s.year, s.where].filter(Boolean).join(' · ')),
       mine ? [bar(p), h('small', {}, `${p.seen} מתוך ${p.total} פרקים`)] : h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: e => add(s.id, e.currentTarget) }, icon('plus'), 'הוספה לרשימה')))),
     p.upcoming && h('p', { class: 'soon' }, icon('bell'), h('span', {}, h('b', {}, `פרק חדש ${until(p.upcoming.at)}`), h('small', {}, code(p.upcoming)))),
     mine && h('div', { class: 'rate' }, h('span', {}, mine.rate ? 'הדירוג שלי' : 'מה דעתך על הסדרה?'), stars(mine.rate || 0, 'דירוג הסדרה', n => edit(s.id, () => ({ rate: n })))),
-    s.about && h('details', { class: 'about' }, h('summary', {}, 'על הסדרה'), h('p', { dir: 'auto' }, s.about)),
+    about && h('details', { class: 'about' }, h('summary', {}, 'על הסדרה'), h('p', { dir: 'auto' }, about)),
+    x && watchOn(x.providers),
     seasons.length > 0 && h('div', { class: 'pills', role: 'group', 'aria-label': 'עונות' }, seasons.map(n => h('button', { 'aria-pressed': String(n === openSeason), onclick: () => { openSeason = n; openEp = null; render(); } }, `עונה ${n}`))),
     aired.length > 0 && h('div', { class: 'shead' }, h('small', {}, `${aired.filter(e => full.watched[e.id]).length} מתוך ${eps.length} נצפו`),
       mine && h('button', { class: 'all', onclick: () => setMarks(s.id, aired.filter(e => all || !full.watched[e.id]).map(e => e.id), !all) }, all ? 'ביטול סימון העונה' : 'סימון כל העונה')),
@@ -262,11 +399,12 @@ function showView() {
         mine && ok && h('button', { class: 'round tick' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': `${code(e)} נצפה`, onclick: () => setMarks(s.id, [e.id], !on) }, icon('check')),
         wide && h('div', { class: 'more' }, h('small', {}, on ? `סומן ב-${date(full.watched[e.id])}` : 'מה דעתך על הפרק?'), stars(mark, `דירוג ${code(e)}`, n => rateEp(s.id, e.id, n))));
     })),
+    x && rail('אולי יעניין אותך', x.more, openTv),
     mine && h('button', { class: 'remove', onclick: () => remove(mine) }, 'הסרה מהרשימה')];
 }
 
 function backup() {
-  const text = JSON.stringify({ app: 'series-tracker', v: 1, shows: [...shows.values()] });
+  const text = JSON.stringify({ app: 'series-tracker', v: 1, shows: [...shows.values()], movies: [...movies.values()] });
   const file = new File([text], `series-backup-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) return void navigator.share({ files: [file] }).catch(() => {});
   const a = h('a', { href: URL.createObjectURL(file), download: file.name });
@@ -276,19 +414,20 @@ $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
-    const list = L.readBackup(await f.text());
+    const { shows: list, movies: old } = L.readBackup(await f.text());
     for (const s of list) if (!save(L.mergeShow(shows.get(s.id), s))) return render();
-    render(); toast(`שוחזרו ${list.length} סדרות`);
+    for (const m of old) if (!saveMovie(L.mergeMovie(movies.get(m.id), m))) return render();
+    render(); toast(old.length ? `שוחזרו ${list.length} סדרות ו-${old.length} סרטים` : `שוחזרו ${list.length} סדרות`);
   } catch { toast('הקובץ הזה אינו גיבוי של האפליקציה'); }
 });
 
 function render() {
-  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView }[view]();
+  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView }[view]();
   main.replaceChildren(...made.flat(3).filter(Boolean));
   main.className = view;
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
   if (cur) pills.scrollLeft = cur.offsetLeft - pills.clientWidth / 2 + cur.clientWidth / 2;
-  for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.v === (view === 'show' ? from : view));
+  for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.v === from);
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => { go(b.dataset.v); if (view === 'search') $('q').focus(); });
 

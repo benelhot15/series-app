@@ -87,3 +87,10 @@ main ul{list-style:none;margin:0;padding:0}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:20px 10px}.badges li{display:flex;flex-direction:column;align-items:center;text-align:center;border:0;padding:0;gap:1px;color:var(--dim)}.badges b{font-size:15px;line-height:1.25}.badges small{font-size:13px;line-height:1.3}.badges .got{color:var(--ink)}
 .medal{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;background:var(--card);margin-bottom:8px}.got .medal{background:var(--grad);color:#fff}.medal svg{width:28px;height:28px}
 nav{max-width:440px}
+.seg{display:flex;background:var(--card);border-radius:99px;padding:4px;margin-bottom:18px;max-width:360px}.seg button{flex:1;border-radius:99px;color:var(--dim);font-weight:600}.seg [aria-pressed=true]{background:#ffffff1f;color:#fff}
+#hits>h2:first-of-type{margin-top:8px}
+.plot{margin-top:18px;max-width:65ch;color:#d9cfcd}.plot[dir]{text-align:start}
+.chips{display:flex;flex-wrap:wrap;gap:10px}.chips span{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:7px;padding-inline-end:14px;font-weight:500;font-size:15px}.chips img{width:36px;height:36px;border-radius:9px}
+.sub{display:block;margin:16px 0 8px}
+.credit{display:flex;align-items:center;gap:14px;margin-top:18px}.credit img{flex:none}.credit small{text-align:left}
+.tile.busy .frame{animation:pulse .8s infinite alternate}

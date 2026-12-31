@@ -36,12 +36,16 @@ test('backup: rejects others, merge keeps both', () => {
   assert.deepEqual(L.mergeShow(show(eps, { 1: 5 }), show(eps, { 1: 2, 2: 2 })).watched, { 1: 5, 2: 2 });
 });
 
-test('Hebrew: series first, films and lists out, repeats merged', () => {
-  const p = (index, title, en, description) => ({ index, title, description, langlinks: en && [{ lang: 'en', title: en }] });
-  const pages = [p(1, 'רון ויזלי', 'Ron Weasley'), p(2, 'הארי פוטר (סדרת טלוויזיה)', 'Harry Potter (TV series)'), p(3, 'הארי פוטר', 'Harry Potter'),
-    p(4, 'הארי פוטר ואבן החכמים (סרט)', "Harry Potter and the Philosopher's Stone (film)"), p(5, 'רשימה', 'List of X'), p(6, 'ללא קישור', null)];
-  assert.deepEqual(L.englishTitles(pages, 'הארי פוטר'), ['Harry Potter', 'Ron Weasley']);
-  assert.ok(L.isHebrew('הארי') && !L.isHebrew('harry'));
+test('movies join the totals, backup carries them', () => {
+  const s = L.withMovies(L.stats([], now), [{ id: 1, watched: 5, runtime: 90, rate: 4 }, { id: 2, watched: 0, runtime: 100 }]);
+  assert.deepEqual([s.movies, s.minutes, s.rated], [1, 90, 1]);
+  assert.deepEqual(L.readBackup('{"app":"series-tracker","shows":[]}'), { shows: [], movies: [] });
+  assert.equal(L.mergeMovie({ id: 1, watched: 0 }, { id: 1, watched: 7, rate: 3 }).watched, 7);
+});
+test('suggestions: repeated first, owned out', () => {
+  const c = (id, name) => ({ id, name, orig: name });
+  assert.deepEqual(L.recommend([[c(1, 'A'), c(2, 'B')], [c(2, 'B'), c(3, 'Mine!')]], ['mine']).map(x => x.id), [2, 1]);
+  assert.deepEqual(L.seeds([show(eps, { 1: 1 }, { id: 1 }), show(eps, {}, { id: 2 }), show(eps, { 1: 2 }, { id: 3, rate: 5 })]).map(s => s.id), [3, 1]);
 });
 test('mergeHits keeps order and drops repeats', () => {
   const s = (id, name) => ({ id, name });
