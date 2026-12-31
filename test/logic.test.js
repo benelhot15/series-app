@@ -35,3 +35,15 @@ test('backup: rejects others, merge keeps both', () => {
   assert.throws(() => L.readBackup('{"app":"series-tracker","shows":[{"id":"x"}]}'));
   assert.deepEqual(L.mergeShow(show(eps, { 1: 5 }), show(eps, { 1: 2, 2: 2 })).watched, { 1: 5, 2: 2 });
 });
+
+test('Hebrew: series first, films and lists out, repeats merged', () => {
+  const p = (index, title, en, description) => ({ index, title, description, langlinks: en && [{ lang: 'en', title: en }] });
+  const pages = [p(1, 'רון ויזלי', 'Ron Weasley'), p(2, 'הארי פוטר (סדרת טלוויזיה)', 'Harry Potter (TV series)'), p(3, 'הארי פוטר', 'Harry Potter'),
+    p(4, 'הארי פוטר ואבן החכמים (סרט)', "Harry Potter and the Philosopher's Stone (film)"), p(5, 'רשימה', 'List of X'), p(6, 'ללא קישור', null)];
+  assert.deepEqual(L.englishTitles(pages, 'הארי פוטר'), ['Harry Potter', 'Ron Weasley']);
+  assert.ok(L.isHebrew('הארי') && !L.isHebrew('harry'));
+});
+test('mergeHits keeps order and drops repeats', () => {
+  const s = (id, name) => ({ id, name });
+  assert.deepEqual(L.mergeHits([s(9, 'Z')], ['A', 'B'], [[s(2, 'A x'), s(1, 'A')], [s(3, 'B'), s(4, 'B y')]]).map(x => x.id), [9, 1, 3, 2]);
+});

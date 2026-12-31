@@ -77,3 +77,25 @@ export function readBackup(text) {
 }
 // Restoring never loses marks made since the backup.
 export const mergeShow = (cur, old) => cur ? { ...cur, watched: { ...old.watched, ...cur.watched } } : old;
+
+export const isHebrew = q => /[\u05d0-\u05ea]/.test(q);
+const bare = t => t.replace(/\s*\([^)]*\)\s*$/, '').trim();
+const plain = t => bare(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// English names to look for, from Hebrew Wikipedia pages; likely series come first.
+export function englishTitles(pages, q, max = 4) {
+  const rank = p => {
+    const en = p.langlinks[0].title, tv = /סדר(ה|ת)/.test(p.title + (p.description || '')) || /TV series|miniseries/i.test(en);
+    return (plain(p.title) === plain(q) ? 0 : plain(p.title).startsWith(plain(q)) ? 2 : 4) + (tv ? 0 : 1);
+  };
+  const names = pages.filter(p => p.langlinks?.[0]?.title)
+    .filter(p => !/^list of|\bseason \d|\((film|video game|actor|actress)[^)]*\)$/i.test(p.langlinks[0].title))
+    .sort((a, b) => rank(a) - rank(b) || a.index - b.index).map(p => bare(p.langlinks[0].title));
+  return [...new Map(names.map(n => [plain(n), n])).values()].slice(0, max);
+}
+// Direct finds, then exact matches of each English name, then near ones for the likeliest name.
+export function mergeHits(direct, titles, lists) {
+  const exact = titles.flatMap((t, i) => lists[i].filter(s => plain(s.name) === plain(t)));
+  const near = (lists[0] || []).slice(0, 4);
+  return [...new Map([...direct, ...exact, ...near].map(s => [s.id, s])).values()];
+}
