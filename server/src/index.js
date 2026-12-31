@@ -1,5 +1,6 @@
 import { newKeys, send, b64 } from './push.js';
 import { tmdb } from './tmdb.js';
+export { Circle } from './circle.js';
 
 const PUSH_HOSTS = /^(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
 const HOUR = 36e5, MAX_DEVICES = 10, MAX_SHOWS = 500, PER_RUN = 15;
@@ -53,6 +54,14 @@ export async function handle(req, env, now = Date.now()) {
 
   const text = await req.text();
   let b;
+  if (path.startsWith('/f/')) {
+    if (!env.CIRCLE) return reply({ error: 'off' }, 503);
+    if (text.length > 600000) return reply({ error: 'too big' }, 413);
+    try { b = JSON.parse(text); } catch { b = null; }
+    if (!b || typeof b !== 'object') return reply({ error: 'bad request' }, 400);
+    const r = await env.CIRCLE.get(env.CIRCLE.idFromName('all')).fetch('https://circle' + path, { method: 'POST', body: text });
+    return reply(await r.json(), r.status);
+  }
   try { b = text.length < 100000 ? JSON.parse(text) : null; } catch { b = null; }
   if (!validSub(b?.sub)) return reply({ error: 'bad subscription' }, 400);
   const key = await idOf(b.sub.endpoint);
