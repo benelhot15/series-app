@@ -24,11 +24,14 @@ async function row(env, type, kind, query) {
   const discover = p => get(env, '/discover/' + kind, { sort_by: 'popularity.desc', include_adult: 'false', ...p });
   const services = ids(query.get('on')), genre = ids(query.get('genre'));
   if (type === 'new' && services) return discover({ watch_region: REGION, with_watch_providers: services, with_watch_monetization_types: 'flatrate|free|ads',
-    ...(tv ? { 'air_date.gte': day(-60), 'air_date.lte': day(0), 'vote_count.gte': 5 } : { 'primary_release_date.gte': day(-365), 'primary_release_date.lte': day(0) }) });
-  if (type === 'top') return get(env, `/${kind}/top_rated`);
+    ...(tv ? { 'first_air_date.gte': day(-365), 'first_air_date.lte': day(0), 'vote_count.gte': 5 } : { 'primary_release_date.gte': day(-365), 'primary_release_date.lte': day(0) }) });
+  if (type === 'top') return discover({ sort_by: 'vote_average.desc', 'vote_count.gte': tv ? 2500 : 8000 });
   if (type === 'israel') return discover(tv ? { with_origin_country: REGION } : { with_original_language: 'he' });
   if (type === 'genre' && genre) return discover({ with_genres: genre, 'vote_count.gte': 150 });
-  if (type === 'cinema' && !tv) return get(env, '/movie/now_playing', { region: REGION });
+  if (type === 'cinema' && !tv) {
+    const r = await get(env, '/movie/now_playing', { region: REGION });
+    return { results: r.results.filter(x => x.release_date >= day(-120)) }; // old films shown again are left out
+  }
   if (type === 'soon' && !tv) {
     const r = await discover({ region: REGION, with_release_type: '2|3', 'release_date.gte': day(1), 'release_date.lte': day(120) });
     return { results: r.results.filter(x => x.release_date >= day(1)) };
