@@ -47,3 +47,14 @@ test('mergeHits keeps order and drops repeats', () => {
   const s = (id, name) => ({ id, name });
   assert.deepEqual(L.mergeHits([s(9, 'Z')], ['A', 'B'], [[s(2, 'A x'), s(1, 'A')], [s(3, 'B'), s(4, 'B y')]]).map(x => x.id), [9, 1, 3, 2]);
 });
+
+test('localTitles: spelling, leading ה, typing in progress', async () => {
+  const { NAMES } = await import('../names.js');
+  const f = q => L.localTitles(NAMES, q);
+  for (const q of ['הארי פוטר', 'הארי פוט']) assert.deepEqual(f(q).titles, ['Harry Potter']);
+  assert.deepEqual(f('כתר').titles, ['The Crown']);
+  assert.deepEqual(f('סטריינגר ת׳ינגס').titles, ['Stranger Things']);
+  assert.deepEqual(f('קשקוש'), { exact: false, titles: [] });
+  assert.ok(NAMES.every(n => n.length === 2 && n[0] && n[1]));
+});
+test('accents do not break an exact match', () => assert.equal(L.mergeHits([], ['Berlin'], [[{ id: 1, name: 'x' }, { id: 2, name: 'Berlín' }]])[0].id, 2));

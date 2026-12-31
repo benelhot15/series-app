@@ -143,13 +143,14 @@ function showsView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה.')));
+    h('small', {}, 'המידע והתמונות מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. חיפוש בעברית נעזר בוויקיפדיה. גרסה 3.')));
   return out;
 }
 const hits = () => {
   if (searching) return h('p', { class: 'note' }, 'מחפש…');
   if (searchError) return h('p', { class: 'note' }, 'החיפוש נכשל. כדאי לבדוק את החיבור ולנסות שוב.');
   if (!results) return h('p', { class: 'note' }, 'אפשר לחפש בעברית או באנגלית.');
+  if (!results.length && results.failed) return h('p', { class: 'note' }, 'התרגום מעברית לא זמין כרגע. אפשר לחפש את השם באנגלית.');
   if (!results.length) return h('p', { class: 'note' }, 'לא נמצאה סדרה בשם הזה. כדאי לנסות את השם המקורי באנגלית.');
   return h('div', { class: 'rows' }, results.map(s => h('article', { class: 'row' },
     h('button', { class: 'body', onclick: () => openShow(s.id) }, poster(s),
@@ -244,4 +245,6 @@ async function update() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view !== 'search') render(); update(); } });
 render(); update();
+// A new version takes over by itself, except on the very first visit.
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
 navigator.serviceWorker?.register('./sw.js').catch(() => {});

@@ -80,7 +80,17 @@ export const mergeShow = (cur, old) => cur ? { ...cur, watched: { ...old.watched
 
 export const isHebrew = q => /[\u05d0-\u05ea]/.test(q);
 const bare = t => t.replace(/\s*\([^)]*\)\s*$/, '').trim();
-const plain = t => bare(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const plain = t => bare(t).toLowerCase().normalize('NFKD').replace(/[\p{M}'’‘`"׳״]/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// Names from the built-in list: whole-name matches alone when there are any,
+// otherwise names that start with what was typed, with or without a leading ה.
+export function localTitles(names, q) {
+  const k = plain(q), short = t => t.replace(/^ה/, '');
+  if (k.length < 2) return { exact: false, titles: [] };
+  const same = names.filter(([he]) => short(plain(he)) === short(k));
+  const hits = same.length ? same : names.filter(([he]) => plain(he).startsWith(k) || short(plain(he)).startsWith(k));
+  return { exact: same.length > 0, titles: [...new Set(hits.map(n => n[1]))].slice(0, 4) };
+}
 
 // English names to look for, from Hebrew Wikipedia pages; likely series come first.
 export function englishTitles(pages, q, max = 4) {

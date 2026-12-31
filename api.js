@@ -1,5 +1,6 @@
 // The only file that knows the data services. TVmaze: free, no key, CC BY-SA.
-import { packShow, isHebrew, englishTitles, mergeHits } from './logic.js';
+import { packShow, isHebrew, englishTitles, localTitles, mergeHits } from './logic.js';
+import { NAMES } from './names.js';
 const BASE = 'https://api.tvmaze.com';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function get(path, tries = 3) {
@@ -10,7 +11,7 @@ async function get(path, tries = 3) {
 }
 const find = async q => (await get('/search/shows?q=' + encodeURIComponent(q))).map(x => packShow(x.show));
 
-// TVmaze knows few Hebrew names, so Hebrew Wikipedia supplies the English one.
+// TVmaze knows few Hebrew names. What names.js lacks, Hebrew Wikipedia supplies.
 async function hebrewTitles(q) {
   const p = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: q + ' סדרת טלוויזיה', gsrlimit: 10,
     prop: 'langlinks|description', lllang: 'en', lllimit: 'max', format: 'json', formatversion: 2, origin: '*' });
@@ -20,8 +21,11 @@ async function hebrewTitles(q) {
 }
 export async function search(q) {
   if (!isHebrew(q)) return find(q);
-  const [direct, titles] = await Promise.all([find(q), hebrewTitles(q).catch(() => [])]);
+  const own = localTitles(NAMES, q);
+  let failed = false;
+  const [direct, wiki] = await Promise.all([find(q), own.exact ? [] : hebrewTitles(q).catch(() => { failed = true; return []; })]);
+  const titles = [...new Set([...own.titles, ...wiki])].slice(0, 5);
   const lists = await Promise.all(titles.map(t => find(t).catch(() => [])));
-  return mergeHits(direct, titles, lists);
+  return Object.assign(mergeHits(direct, titles, lists), { failed });
 }
 export const load = async id => packShow(await get(`/shows/${Number(id)}?embed=episodes`));
