@@ -126,3 +126,13 @@ img.face{object-position:50% 8%}
 .avatar .page{padding-inline-start:60px;padding-top:calc(20px + env(safe-area-inset-top))}.mine-now{display:flex;align-items:center;gap:20px}.mine-now .face{width:104px;height:104px;font-size:44px}.mine-now .face svg{width:44px;height:44px}.mine-now .acts{margin:0}
 .drawn{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:14px;justify-items:center}.pick{border-radius:20px;text-align:center}.pick .face{width:78px;height:78px}.pick[aria-pressed=true] .face{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--hot)}
 .rail.picks{padding-top:7px;min-height:118px}.picks .pick{flex:0 0 78px}.pick small{display:block;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog{border:0;padding:0;margin:auto;width:min(340px,calc(100vw - 40px));background:#2a2426;color:var(--ink);border-radius:30px;box-shadow:0 30px 90px #000,inset 0 0 0 1px var(--line)}dialog[open]{animation:rise .22s ease-out}dialog::backdrop{background:#0a0809b8;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+@keyframes rise{from{opacity:0;transform:scale(.92)}}
+.box{padding:26px 22px 22px;text-align:center}.box h2{margin:18px 0 6px;font-size:23px;line-height:1.2;overflow-wrap:anywhere}.box p{color:var(--dim)}.box .acts{margin:22px 0 0;flex-wrap:nowrap}.box .acts button{flex:1;padding:0 12px}
+.fan{display:flex;justify-content:center}.fan .poster{width:76px;height:112px;box-shadow:0 8px 24px #0009}.fan .poster+.poster{margin-inline-start:-30px}
+.danger{background:#d3304f;color:#fff}.danger svg{width:20px;height:20px;stroke-width:2.2}
+.edit{min-height:44px;padding:0 20px;flex:none}
+.chosen{position:absolute;inset-block-start:9px;inset-inline-end:9px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#121011a6;box-shadow:inset 0 0 0 2px #fff}.chosen svg{width:18px;height:18px;stroke-width:3;opacity:0}
+.tile[aria-pressed=true] .chosen{background:#d3304f}.tile[aria-pressed=true] .chosen svg{opacity:1}.tile[aria-pressed=true] .frame{box-shadow:0 0 0 3px var(--bg),0 0 0 6px #d3304f}.tile[aria-pressed=true] .poster{opacity:.6}.editing em{display:none}
+.editing nav{display:none}
+.pickbar{position:fixed;inset-inline:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:440px;margin:auto;display:flex;gap:8px;padding:8px;border-radius:99px;background:#2b2628e6;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 10px 40px #000a,inset 0 0 0 1px var(--line);z-index:3}.pickbar button{flex:1;font-weight:600;border-radius:99px;min-height:52px}

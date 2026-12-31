@@ -100,9 +100,10 @@ async function add(id, btn) {
   } catch { toast('ההוספה נכשלה. כדאי לבדוק את החיבור ולנסות שוב'); }
   render();
 }
-function remove(s) {
-  store.drop(s.id); shows.delete(s.id); push.sync([...shows.values()]); go('shows');
-  toast(`${s.name} הוסרה מהרשימה`, 'ביטול', () => { save(s); render(); });
+function remove(list) {
+  for (const s of list) { store.drop(s.id); shows.delete(s.id); }
+  push.sync([...shows.values()]); go('shows');
+  toast(list.length > 1 ? `${list.length} סדרות נמחקו` : `${list[0].name} נמחקה`, 'ביטול', () => { list.every(save); render(); });
 }
 // A tab starts afresh; a show or movie remembers what it was opened from.
 let canSwipe = () => {};
@@ -118,6 +119,7 @@ function back() {
 }
 function turn(v, id = null) {
   leaving = null; if (['me', 'friends', 'friend'].includes(v)) setTimeout(meet);
+  picked = null; if (dialog.open) dialog.close();
   view = v; openId = id; openSeason = null; openEp = null; $('toast').hidden = true;
   render(); scrollTo(0, 0);
   main.classList.add('enter');
@@ -187,19 +189,19 @@ function calendarView() {
       h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => openShow(show.id) }, poster(show), h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, show.name), h('span', {}, code(ep)), ep.t && ep.t !== 'TBA' && h('small', {}, h('bdi', {}, ep.t)))))))]; })];
 }
 function seriesView() {
-  const out = [h('h1', { class: 'page' }, 'הסדרות שלי')];
+  const out = [listHead('הסדרות שלי', shows.size > 0)];
   if (!shows.size) out.push(empty('הרשימה ריקה', 'כל סדרה שתתווסף תופיע כאן.', 'חיפוש סדרה', () => go('search')));
   const every = [...shows.values()], sec = L.sections(every, Date.now()), only = l => l.map(x => x.show);
   const by = { all: ['הכול', every], fav: ['מועדפות', every.filter(s => s.fav)], going: ['בצפייה', only(sec.going)], fresh: ['טרם התחלתי', only(sec.fresh)],
     seen: ['הכול נצפה', only([...sec.waiting, ...sec.done]).filter(s => Object.keys(s.watched).length)] };
   if (shows.size) out.push(h('div', { class: 'pills', role: 'group', 'aria-label': 'סינון' }, Object.entries(by).map(([k, [name, l]]) =>
-    h('button', { 'aria-pressed': String(k === filter), onclick: () => { filter = k; render(); } }, `${name} ${l.length}`))));
+    h('button', { 'aria-pressed': String(k === filter), onclick: () => { filter = k; picked?.clear(); render(); } }, `${name} ${l.length}`))));
   const list = by[filter][1].sort((a, b) => a.name.localeCompare(b.name));
   if (shows.size && !list.length) out.push(h('p', { class: 'note' }, filter === 'fav' ? 'כדי להוסיף סדרה למועדפות, לוחצים על הלב בדף הסדרה.' : 'אין כאן סדרות כרגע.'));
-  out.push(h('div', { class: 'wall' }, list.map(s => {
+  out.push(pickWall(list, s => {
     const p = L.progress(s, Date.now());
     return tile(s, `${p.seen} מתוך ${p.total}`, p.total && !p.left ? h('em', { class: 'full', 'aria-label': 'הושלמה' }, icon('check')) : bar(p));
-  })));
+  }), pickBar(list));
   return out;
 }
 const num = n => Math.round(n).toLocaleString('he-IL');
@@ -224,7 +226,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 22.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 23.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -406,9 +408,10 @@ async function addMovie(id, change = {}, btn) {
   } catch { toast('ההוספה נכשלה. כדאי לבדוק את החיבור ולנסות שוב'); }
   render();
 }
-function removeMovie(m) {
-  store.dropMovie(m.id); movies.delete(m.id); go('movies');
-  toast(`${m.name} הוסר מהרשימה`, 'ביטול', () => { saveMovie(m); render(); });
+function removeMovies(list) {
+  for (const m of list) { store.dropMovie(m.id); movies.delete(m.id); }
+  go('movies');
+  toast(list.length > 1 ? `${list.length} סרטים נמחקו` : `${list[0].name} נמחק`, 'ביטול', () => { list.every(saveMovie); render(); });
 }
 async function openMovie(id, returning) {
   film = movies.get(id) || films?.find(m => m.id === id) || null;
@@ -430,8 +433,53 @@ async function openTv(c, btn) {
 const out = m => !m.release || Date.parse(m.release) <= Date.now();
 const segment = () => tmdb.on && h('div', { class: 'seg', role: 'group', 'aria-label': 'סוג' }, [['shows', 'סדרות'], ['movies', 'סרטים']].map(([k, t]) =>
   h('button', { 'aria-pressed': String(kind === k), onclick: () => { kind = k; drawHits(); } }, t)));
-// Two taps: the button asks, the message confirms. After that it can still be undone.
-const removeButton = (name, act) => h('button', { class: 'back remove', 'aria-label': 'הסרה מהרשימה', onclick: () => toast(`להסיר את ${name} מהרשימה?`, 'הסרה', act) }, icon('trash'));
+// Deleting is always confirmed in the middle of the screen. After that it can still be undone.
+const dialog = h('dialog', { 'aria-labelledby': 'dq', onclick: e => { if (e.target === dialog) dialog.close(); } });
+document.body.append(dialog);
+function confirmRemove(list, film) {
+  const one = list.length === 1, names = list.slice(0, 3).map(x => x.name).join(', ') + (list.length > 3 ? ` ועוד ${list.length - 3}` : '');
+  const lost = film ? 'הסימון והדירוג' : 'סימוני הפרקים והדירוגים';
+  dialog.replaceChildren(h('div', { class: 'box' },
+    h('div', { class: 'fan', 'aria-hidden': 'true' }, list.slice(0, 3).map(x => poster(x))),
+    h('h2', { id: 'dq' }, one ? ['למחוק את ', h('bdi', {}, list[0].name), '?'] : `למחוק ${list.length} ${film ? 'סרטים' : 'סדרות'}?`),
+    h('p', {}, one ? `גם ${lost} יימחקו.` : [h('bdi', {}, names), h('br'), `גם ${lost} ${film ? 'שלהם' : 'שלהן'} יימחקו.`]),
+    h('div', { class: 'acts' }, h('button', { class: 'glass', autofocus: true, onclick: () => dialog.close() }, 'ביטול'),
+      h('button', { class: 'cta danger', onclick: () => { dialog.close(); (film ? removeMovies : remove)(list); } }, icon('trash'), 'מחיקה'))));
+  dialog.showModal();
+}
+const removeButton = (x, film) => h('button', { class: 'back remove', 'aria-label': 'מחיקה מהרשימה', onclick: () => confirmRemove([x], film) }, icon('trash'));
+
+// Edit mode: tapping a poster marks it instead of opening it, and a bar takes the place of the tabs.
+let picked = null;
+const editing = on => { picked = on ? new Set() : null; render(); };
+const listHead = (title, some) => h('div', { class: 'mehead' }, h('h1', { class: 'page' }, title),
+  some && h('button', { class: 'glass edit', onclick: () => editing(!picked) }, picked ? 'סיום' : 'עריכה'));
+function pickWall(list, tileOf) {
+  const wall = h('div', { class: 'wall' }, list.map(tileOf));
+  if (!picked) return wall;
+  [...wall.children].forEach((t, i) => { t.dataset.id = list[i].id; t.setAttribute('aria-pressed', picked.has(list[i].id)); t.querySelector('.frame').append(h('i', { class: 'chosen' }, icon('check'))); });
+  wall.addEventListener('click', e => {
+    const t = e.target.closest('.tile'), id = Number(t?.dataset.id);
+    e.stopPropagation();
+    if (!t) return;
+    if (!picked.delete(id)) picked.add(id);
+    marked();
+  }, true);
+  return wall;
+}
+let marked = () => {};
+function pickBar(list, film) {
+  if (!picked) return null;
+  const all = h('button', { onclick: () => { const full = picked.size === list.length; picked = new Set(full ? [] : list.map(x => x.id)); marked(); } });
+  const del = h('button', { class: 'cta danger', onclick: () => confirmRemove(list.filter(x => picked.has(x.id)), film) });
+  marked = () => {
+    for (const t of main.querySelectorAll('.tile[data-id]')) t.setAttribute('aria-pressed', picked.has(Number(t.dataset.id)));
+    all.textContent = picked.size && picked.size === list.length ? 'ניקוי הבחירה' : 'בחירת הכול';
+    del.disabled = !picked.size; del.replaceChildren(icon('trash'), picked.size ? `מחיקה (${picked.size})` : 'מחיקה');
+  };
+  marked();
+  return h('div', { class: 'pickbar', role: 'group', 'aria-label': 'עריכת הרשימה' }, all, del);
+}
 const backButton = () => h('button', { class: 'back', 'aria-label': 'חזרה', onclick: back }, icon('back'));
 const cardTile = (c, open, line, badge) => h('button', { class: 'tile', onclick: e => open(c, e.currentTarget) }, h('span', { class: 'frame' }, poster(c), badge), h('strong', { dir: 'auto' }, c.name), h('small', {}, line ?? c.year));
 const showMovie = c => openMovie(c.id);
@@ -451,7 +499,7 @@ function movieView() {
   if (!m) return [backButton(), h('p', { class: 'note' }, 'טוען…')];
   const time = m.runtime && (m.runtime < 60 ? `${m.runtime} דקות` : `${Math.floor(m.runtime / 60)}:${String(m.runtime % 60).padStart(2, '0')} שעות`);
   const seen = e => mine ? editMovie(m.id, { watched: Date.now() }, 'הסרט סומן כנצפה') : addMovie(m.id, { watched: Date.now() }, e.currentTarget);
-  return [backButton(), mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדף', 'aria-pressed': String(!!mine.fav), onclick: () => editMovie(m.id, { fav: !mine.fav }) }, icon('heart')), mine && removeButton(m.name, () => removeMovie(movies.get(m.id))),
+  return [backButton(), mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדף', 'aria-pressed': String(!!mine.fav), onclick: () => editMovie(m.id, { fav: !mine.fav }) }, icon('heart')), mine && removeButton(mine, true),
     h('section', { class: 'hero' }, backdrop(m), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, m.name), m.orig && m.orig !== m.name && h('p', { class: 'ep' }, h('bdi', {}, m.orig)),
       h('p', { class: 'ep' }, [m.year, time, m.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · ')),
       h('div', { class: 'acts' }, mine?.watched ? h('button', { class: 'glass', onclick: () => editMovie(m.id, { watched: 0 }, 'הסימון הוסר') }, icon('check'), 'נצפה')
@@ -463,11 +511,11 @@ function movieView() {
 }
 function moviesView() {
   const all = [...movies.values()].sort((a, b) => b.added - a.added), want = all.filter(m => !m.watched), seen = all.filter(m => m.watched).sort((a, b) => b.watched - a.watched);
-  const wall = (title, list, tileOf) => list.length > 0 && [h('h2', {}, title, h('small', {}, String(list.length))), h('div', { class: 'wall' }, list.map(tileOf))];
-  return [h('h1', { class: 'page' }, 'הסרטים שלי'),
+  const wall = (title, list, tileOf) => list.length > 0 && [h('h2', {}, title, h('small', {}, String(list.length))), pickWall(list, tileOf)];
+  return [listHead('הסרטים שלי', all.length > 0),
     !all.length && empty('עוד אין כאן סרטים', 'מחפשים סרט, ומסמנים אם כבר ראית או שבא לך לראות.', 'חיפוש סרט', () => go('search')),
     wall('רוצה לראות', want, m => cardTile(m, showMovie, null, !out(m) && h('em', {}, until(m.release)))),
-    wall('ראיתי', seen, m => cardTile(m, showMovie, m.rate ? '★'.repeat(m.rate) : m.year, m.fav && h('em', { class: 'full', 'aria-label': 'מועדף' }, icon('heart'))))].flat();
+    wall('ראיתי', seen, m => cardTile(m, showMovie, m.rate ? '★'.repeat(m.rate) : m.year, m.fav && h('em', { class: 'full', 'aria-label': 'מועדף' }, icon('heart')))), pickBar(all, true)].flat();
 }
 function filmHits() {
   if (!films) return h('p', { class: 'note' }, 'חיפוש הסרטים לא זמין כרגע. כדאי לנסות שוב.');
@@ -635,7 +683,7 @@ function showView() {
   openSeason ??= (p.next || p.upcoming || s.eps.at(-1))?.s ?? null;
   const eps = s.eps.filter(e => e.s === openSeason), aired = eps.filter(e => p.aired.has(e.id));
   const all = aired.length > 0 && aired.every(e => full.watched[e.id]);
-  return [close, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')), mine && removeButton(s.name, () => remove(shows.get(s.id))),
+  return [close, mine && h('button', { class: 'back heart' + (mine.fav ? ' on' : ''), 'aria-label': 'מועדפת', 'aria-pressed': String(!!mine.fav), onclick: () => edit(s.id, x => ({ fav: !x.fav })) }, icon('heart')), mine && removeButton(mine),
     h('section', { class: 'hero' }, backdrop(s), h('div', { class: 'over' }, h('h1', { dir: 'auto' }, s.name), x?.name && x.name !== s.name && h('p', { class: 'ep' }, x.name),
       h('p', { class: 'ep' }, [s.year, s.where].filter(Boolean).join(' · ')),
       mine ? [bar(p), h('small', {}, `${p.seen} מתוך ${p.total} פרקים`)] : h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: e => add(s.id, e.currentTarget) }, icon('plus'), 'הוספה לרשימה')))),
@@ -687,7 +735,7 @@ $('file').addEventListener('change', async e => {
 function render() {
   const made = { watch: watchView, shows: seriesView, movies: moviesView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView, avatar: avatarView }[view]();
   main.replaceChildren(...made.flat(3).filter(Boolean));
-  main.className = view;
+  main.className = view; document.body.classList.toggle('editing', !!picked);
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
   if (cur) pills.scrollLeft = cur.offsetLeft - pills.clientWidth / 2 + cur.clientWidth / 2;
   for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.v === from);
@@ -717,7 +765,7 @@ render(); update(); meet();
 // While a page is dragged away, the one it was opened from shows beneath it as it was.
 canSwipe = edgeBack(main, () => {
   const t = trail.at(-1);
-  if (!t) return null;
+  if (!t || dialog.open) return null;
   const old = h('main', { class: t.view, style: `top:${-t.y}px` }, t.nodes);
   return h('div', { class: 'under', 'aria-hidden': 'true', inert: true }, old);
 }, () => { back(); main.classList.remove('enter'); });
@@ -737,7 +785,7 @@ push.sync([...shows.values()]);
 // A new version takes over by itself, except on the very first visit. It is looked for on opening and on each return
 // to the app; while someone may be typing, it waits until the app is left.
 let renewed = false;
-const renew = () => { if (!TYPING.includes(view) || document.hidden) location.reload(); else renewed = true; };
+const renew = () => { if (!(TYPING.includes(view) || picked || dialog.open) || document.hidden) location.reload(); else renewed = true; };
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', renew, { once: true });
 navigator.serviceWorker?.register('./sw.js').then(reg => {
   let checked = Date.now();
