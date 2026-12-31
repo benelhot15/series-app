@@ -217,7 +217,7 @@ function meView() {
     h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 13.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 14.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 const hits = () => {
@@ -386,9 +386,10 @@ function lane(f, side) {
   let busy = false, moved = false;
   // Once a row is being scrolled, its posters load ahead of being seen.
   const ahead = () => { for (const i of rail.querySelectorAll('img[loading=lazy]')) i.loading = 'eager'; };
+  // In a Hebrew page scrollLeft runs from 0 down to a negative end.
   rail.addEventListener('scroll', () => {
     if (!moved) { moved = true; ahead(); }
-    if (busy || !drawn || !(f.more || f.shown().length > drawn) || rail.scrollWidth - rail.clientWidth - rail.scrollLeft > 1100) return;
+    if (busy || !drawn || !(f.more || f.shown().length > drawn) || rail.scrollWidth - rail.clientWidth - Math.abs(rail.scrollLeft) > 1100) return;
     busy = true; grow(drawn + 10).finally(() => { busy = false; ahead(); });
   }, { passive: true });
   return box;
