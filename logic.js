@@ -145,20 +145,23 @@ export function withMovies(s, movies) {
   const seen = movies.filter(m => m.watched);
   return { ...s, movies: seen.length, minutes: s.minutes + seen.reduce((a, m) => a + (m.runtime || 0), 0), rated: s.rated + movies.filter(m => m.rate).length };
 }
-// Suggestions that come up for several liked shows go first; what is already in the list stays out.
-export function recommend(lists, owned, max = 15, ownedIds = new Set()) {
-  const have = new Set(owned.map(plain)), seen = new Map();
-  lists.forEach(l => l.forEach((c, i) => {
-    if (ownedIds.has(c.id) || have.has(plain(c.name)) || have.has(plain(c.orig))) return;
-    const x = seen.get(c.id) || { c, score: 0 };
-    x.score += 1 + 1 / (i + 2); seen.set(c.id, x);
-  }));
-  return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, max).map(x => x.c);
+// Suggestions without what is already in the list, by id or by name.
+export function unowned(cards, names, ids = new Set()) {
+  const have = new Set(names.map(plain));
+  return cards.filter(c => !ids.has(c.id) && !have.has(plain(c.name)) && !have.has(plain(c.orig)));
 }
 // The liked title a row is built around changes every day; the other seeds feed the general row.
 export function daily(list, now) {
   const d = new Date(now), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
   return list.length ? list[day % list.length] : null;
+}
+// What is hot now, reordered by how well it fits: the genres of titles like the liked ones, and being one of them.
+export function forYou(hot, lists) {
+  const near = new Set(lists.flat().map(c => c.id)), taste = new Map();
+  let total = 0;
+  for (const c of lists.flat()) for (const g of c.g || []) { taste.set(g, (taste.get(g) || 0) + 1); total++; }
+  const fit = c => (c.g?.length ? c.g.reduce((a, g) => a + (taste.get(g) || 0), 0) / c.g.length / (total || 1) * 4 : 0) + (near.has(c.id) ? 1 : 0);
+  return hot.map((c, i) => ({ c, score: fit(c) + (1 - i / hot.length) * 0.6 })).sort((a, b) => b.score - a.score).map(x => x.c);
 }
 export const seeds = (shows, max = 3) => shows.filter(s => Object.keys(s.watched).length || s.fav)
   .sort((a, b) => (b.fav ? 2 : 0) + (b.rate || 2.5) - (a.fav ? 2 : 0) - (a.rate || 2.5) || lastSeen(b) - lastSeen(a)).slice(0, max);

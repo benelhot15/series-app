@@ -1,5 +1,5 @@
 // Keeps the app opening without a connection. Fresh files win when online.
-const CACHE = 'shell-10';
+const CACHE = 'shell-11';
 const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'api.js', 'names.js', 'config.js', 'push.js', 'tmdb.js', 'swipe.js', 'services.js', 'tmdb.svg', 'store.js', 'manifest.webmanifest', 'icon-192.png', 'heebo-he.woff2', 'heebo-la.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

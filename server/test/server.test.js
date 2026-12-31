@@ -84,7 +84,7 @@ test('rows: only numbers reach TMDB, unknown rows are refused', async () => {
 });
 
 test('genre: hot ones first, then the rest', async () => {
-  const seen = []; globalThis.fetch = async u => { u = new URL(u); seen.push(u.pathname + '?' + u.searchParams.get('page')); return Response.json({ total_pages: 9, results: [{ id: 1, name: 'x', poster_path: '/p', genre_ids: [80] }, { id: 2, name: 'y', poster_path: '/p', genre_ids: [35] }] }); };
+  const seen = []; globalThis.fetch = async u => { u = new URL(u); seen.push(u.pathname + '?' + u.searchParams.get('page')); return Response.json({ total_pages: 9, results: [{ id: 1, name: 'x', poster_path: '/p', genre_ids: [80] }, { id: 2, name: 'y', poster_path: '/p', genre_ids: [35] }, { id: 3, name: '化物語', poster_path: '/p', genre_ids: [80] }] }); };
   const e = { ...env(), TMDB_KEY: 'k'.repeat(32) }, go = async p => (await handle(new Request('https://x.dev/t/row/genre/tv?genre=80&page=' + p, { headers: { origin: ORIGIN } }), e)).json();
   const a = await go(1); assert.ok(a.more && a.list.every(c => c.id === 1)); seen.length = 0;
   await go(2); assert.deepEqual(seen, ['/3/discover/tv?1']);

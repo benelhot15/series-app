@@ -42,9 +42,11 @@ test('movies join the totals, backup carries them', () => {
   assert.deepEqual(L.readBackup('{"app":"series-tracker","shows":[]}'), { shows: [], movies: [] });
   assert.equal(L.mergeMovie({ id: 1, watched: 0 }, { id: 1, watched: 7, rate: 3 }).watched, 7);
 });
-test('suggestions: repeated first, owned out', () => {
-  const c = (id, name) => ({ id, name, orig: name });
-  assert.deepEqual(L.recommend([[c(1, 'A'), c(2, 'B')], [c(2, 'B'), c(3, 'Mine!')]], ['mine']).map(x => x.id), [2, 1]);
+test('suggestions: owned out, hot ones that fit first', () => {
+  const c = (id, name, g) => ({ id, name, orig: name, g });
+  assert.deepEqual(L.unowned([c(1, 'A'), c(2, 'B'), c(3, 'Mine!')], ['mine'], new Set([2])).map(x => x.id), [1]);
+  assert.deepEqual(L.forYou([c(1, 'A', [35]), c(2, 'B', [80]), c(3, 'C', [80])], [[c(3, 'C', [80]), c(9, 'Z', [80])]]).map(x => x.id), [3, 2, 1]);
+  assert.deepEqual(L.forYou([], []), []);
   assert.deepEqual(L.seeds([show(eps, { 1: 1 }, { id: 1 }), show(eps, {}, { id: 2 }), show(eps, { 1: 2 }, { id: 3, rate: 5 })]).map(s => s.id), [3, 1]);
 });
 test('mergeHits keeps order and drops repeats', () => {
@@ -80,5 +82,4 @@ test('stats: time, bulk marks left out of the months, badges', () => {
 });
 test('daily changes with the day; owned ids are left out', () => {
   assert.notEqual(L.daily([1, 2, 3], now), L.daily([1, 2, 3], now + 864e5)); assert.equal(L.daily([], now), null);
-  assert.deepEqual(L.recommend([[{ id: 5, name: 'א', orig: 'א' }]], ['Fauda'], 15, new Set([5])), []);
 });

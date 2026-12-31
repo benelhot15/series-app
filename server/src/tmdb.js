@@ -19,6 +19,8 @@ const EXTRA = { append_to_response: 'watch/providers,recommendations' };
 
 const day = shift => new Date(Date.now() + shift * 864e5).toISOString().slice(0, 10);
 const PAGES = 25;
+// A title with neither a Hebrew nor a Latin name can't be read by most people here, so rows leave it out. Search still finds it.
+const readable = s => !/[^\p{Script=Hebrew}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(s);
 // One page of a row. Everything that reaches TMDB is a number or picked here.
 async function row(env, type, kind, query) {
   const tv = kind === 'tv', ids = s => (s || '').split(',').filter(x => /^\d{1,9}$/.test(x)).slice(0, 20).join('|');
@@ -59,7 +61,7 @@ export async function tmdb(path, query, env) {
   if ((m = path.match(/^\/t\/row\/([a-z]+)\/(tv|movie)$/))) {
     const r = await row(env, m[1], m[2], query);
     const page = parseInt(query.get('page')) || 1;
-    return r && { list: cards(r, m[2], 60), more: page < Math.min(r.total_pages || 1, PAGES) };
+    return r && { list: cards(r, m[2], 60).filter(c => readable(c.name)), more: page < Math.min(r.total_pages || 1, PAGES) };
   }
   if (path === '/t/services') {
     const r = await get(env, '/watch/providers/tv', { watch_region: REGION });

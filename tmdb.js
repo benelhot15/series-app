@@ -15,9 +15,9 @@ async function get(path) {
 export const picture = (path, size = 'w342') => path ? `https://image.tmdb.org/t/p/${size}${path}` : null;
 const card = c => ({ ...c, img: picture(c.img) });
 export const search = async q => { const r = await get('/search?q=' + encodeURIComponent(q)); return { movies: r.movies.map(card), shows: r.shows.map(card) }; };
-export const trending = async () => { const r = await get('/trending'); return { movies: r.movies.map(card), shows: r.shows.map(card) }; };
 export const movie = async id => { const r = await get('/movie/' + Number(id)); return { ...card(r), more: r.more.map(card) }; };
 export const show = async s => { const r = await get(`/show?imdb=${encodeURIComponent(s.imdb || '')}&tvdb=${encodeURIComponent(s.tvdb || '')}`); return r.id ? { ...r, more: r.more.map(card) } : null; };
 export const ids = id => get('/ids/' + Number(id));
-export const row = async (type, kind, query = '') => (await get(`/row/${type}/${kind}${query && '?' + query}`)).list.map(card);
+// One page of a row: { list, more }
+export const row = async (type, kind, page, query = '') => { const r = await get(`/row/${type}/${kind}?page=${page}&${query}`); return { list: r.list.map(card), more: r.more }; };
 export const services = async () => (await get('/services')).list;
