@@ -1,14 +1,23 @@
-// Keeps the app opening without a connection. Fresh files win when online.
-const CACHE = 'shell-23';
+// The app opens from the files kept on the phone, at once and also without a connection.
+// A new version is fetched whole, in the background. VERSION must match the text in app.js.
+const VERSION = 24, CACHE = `shell-${VERSION}`;
 const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'api.js', 'names.js', 'config.js', 'push.js', 'tmdb.js', 'swipe.js', 'services.js', 'friends.js', 'tmdb.svg', 'store.js', 'manifest.webmanifest', 'logo-192.png', 'heebo-he.woff2', 'heebo-la.woff2'];
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))).then(async () => {
+  // Never keep a half-published version: fail here, and the phone tries again on the next opening.
+  if (!(await (await c.match('app.js')).text()).includes(`גרסה ${VERSION}.`)) { await caches.delete(CACHE); throw new Error('not published yet'); }
+})).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(r => {
-    if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy))); }
-    return r;
-  }).catch(async () => await caches.match(e.request) || (e.request.mode === 'navigate' && await caches.match('./')) || Response.error()));
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE), kept = await c.match(e.request.mode === 'navigate' ? './' : e.request);
+    if (kept) return kept;
+    try {
+      const r = await fetch(e.request.url, { cache: 'no-cache' });
+      if (r.ok) e.waitUntil(c.put(e.request, r.clone()));
+      return r;
+    } catch { return await caches.match(e.request) || Response.error(); }
+  })());
 });
 self.addEventListener('push', e => {
   let m = {};

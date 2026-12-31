@@ -56,10 +56,12 @@ const poster = (s, cls = 'poster') => s.img
   ? h('img', { class: cls, src: s.img, alt: '', loading: 'lazy', decoding: 'async' })
   : h('div', { class: cls + ' blank', style: hue(s), 'aria-hidden': 'true' }, h('span', { dir: 'auto' }, s.name));
 // The small picture shows at once; the full-size one fades in over it.
+const sharp = new Set();
 function backdrop(s) {
   if (!s.img) return h('div', { class: 'art blank', style: hue(s), 'aria-hidden': 'true' });
   const big = h('img', { src: s.img.replace('medium_portrait', 'original_untouched').replace('/w342/', '/w780/'), alt: '', class: 'big' });
-  const ready = () => big.classList.add('in');
+  const ready = () => { big.classList.add('in'); sharp.add(big.src); };
+  if (sharp.has(big.src)) big.classList.add('in'); // already seen: no second fade
   big.addEventListener('load', ready); if (big.complete && big.naturalWidth) ready();
   return h('div', { class: 'art', 'aria-hidden': 'true' }, h('img', { src: s.img, alt: '' }), big);
 }
@@ -226,7 +228,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 23.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 24.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -240,7 +242,7 @@ function share(wait = 3000) {
 async function meet(soon) {
   const fresh = await friends.refresh(soon).catch(() => null);
   if (!fresh) return;
-  if (['me', 'friends', 'friend'].includes(view) && !main.contains(document.activeElement?.closest('input'))) render();
+  if (['me', 'friends', 'friend'].includes(view) && !main.contains(document.activeElement?.closest('input'))) refresh();
   if (fresh.length) toast(`${fresh.join(', ')} עכשיו ברשימת החברים שלך`);
 }
 async function attempt(act, errors = {}) {
@@ -419,7 +421,7 @@ async function openMovie(id, returning) {
   try {
     const m = await tmdb.movie(id), mine = movies.get(id);
     if (mine && (mine.release !== m.release || mine.runtime !== m.runtime || mine.img !== m.img)) saveMovie({ ...mine, release: m.release, runtime: m.runtime, img: m.img });
-    if (view === 'movie' && openId === id) { film = m; render(); }
+    if (view === 'movie' && openId === id) { film = m; refresh(); }
   } catch { if (view === 'movie' && openId === id) toast('לא הצלחתי לטעון את פרטי הסרט'); }
 }
 async function openTv(c, btn) {
@@ -670,7 +672,7 @@ async function extraFor(s) {
 async function loadExtra(s) {
   if (!tmdb.on || extras.has(s.id)) return;
   try { await extraFor(s); } catch { return; }
-  if (view === 'show' && openId === s.id) render();
+  if (view === 'show' && openId === s.id) refresh();
 }
 
 function showView() {
@@ -732,10 +734,32 @@ $('file').addEventListener('change', async e => {
   } catch { toast('הקובץ הזה אינו גיבוי של האפליקציה'); }
 });
 
+const VIEWS = { watch: watchView, shows: seriesView, movies: moviesView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView, avatar: avatarView };
+const build = () => VIEWS[view]().flat(3).filter(Boolean);
+const looks = n => (n.outerHTML ?? String(n)).replaceAll('"big in"', '"big"');
+let drawn = []; // how each part of the screen looked when it was built
 function render() {
-  const made = { watch: watchView, shows: seriesView, movies: moviesView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView, avatar: avatarView }[view]();
-  main.replaceChildren(...made.flat(3).filter(Boolean));
-  main.className = view; document.body.classList.toggle('editing', !!picked);
+  const made = build();
+  drawn = made.map(looks);
+  main.replaceChildren(...made);
+  main.className = view;
+  finish();
+}
+// For changes that nobody asked for just now (coming back to the app, news from the network):
+// only the parts that really look different are replaced, so the screen doesn't jump.
+function refresh() {
+  if (picked || view === 'browse' || view === 'avatar') return;
+  const made = build(), now = made.map(looks), old = [...main.childNodes];
+  if (now.length !== drawn.length || old.length !== now.length) return render();
+  const other = made.map((n, i) => i).filter(i => now[i] !== drawn[i]);
+  if (!other.length) return;
+  main.classList.remove('enter');
+  for (const i of other) old[i].replaceWith(made[i]);
+  drawn = now;
+  finish();
+}
+function finish() {
+  document.body.classList.toggle('editing', !!picked); document.body.classList.remove('boot');
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
   if (cur) pills.scrollLeft = cur.offsetLeft - pills.clientWidth / 2 + cur.clientWidth / 2;
   for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.v === from);
@@ -758,9 +782,9 @@ async function update() {
     await new Promise(r => setTimeout(r, 600));
   }
   updating = false;
-  if (changed && !TYPING.includes(view)) render();
+  if (changed && !TYPING.includes(view)) refresh();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!TYPING.includes(view)) render(); update(); meet(); } else share(0); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!TYPING.includes(view)) refresh(); update(); meet(); } else share(0); });
 render(); update(); meet();
 // While a page is dragged away, the one it was opened from shows beneath it as it was.
 canSwipe = edgeBack(main, () => {
@@ -782,10 +806,10 @@ function invited() {
 invited(); addEventListener('hashchange', invited);
 navigator.serviceWorker?.addEventListener('message', e => { if ('open' in (e.data || {})) follow(e.data.open); });
 push.sync([...shows.values()]);
-// A new version takes over by itself, except on the very first visit. It is looked for on opening and on each return
-// to the app; while someone may be typing, it waits until the app is left.
+// A new version is looked for on opening and on each return to the app. It never redraws the screen under someone's
+// hands: it takes over when the app is left or opened anew, or at once by the button.
 let renewed = false;
-const renew = () => { if (!(TYPING.includes(view) || picked || dialog.open) || document.hidden) location.reload(); else renewed = true; };
+const renew = () => { if (document.hidden) return location.reload(); renewed = true; toast('יש גרסה חדשה', 'רענון', () => location.reload()); };
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', renew, { once: true });
 navigator.serviceWorker?.register('./sw.js').then(reg => {
   let checked = Date.now();

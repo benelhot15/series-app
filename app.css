@@ -1,5 +1,5 @@
-@font-face{font-family:Heebo;src:url(heebo-he.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
-@font-face{font-family:Heebo;src:url(heebo-la.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-200B,U+2011-206F,U+2122}
+@font-face{font-family:Heebo;src:url(heebo-he.woff2) format("woff2");font-weight:100 900;font-display:block;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:Heebo;src:url(heebo-la.woff2) format("woff2");font-weight:100 900;font-display:block;unicode-range:U+0000-00FF,U+2000-200B,U+2011-206F,U+2122}
 :root{color-scheme:dark;--bg:#121011;--ink:#f7f2f0;--dim:#b3a8a7;--card:#1f1b1d;--line:#ffffff1a;--hot:#ff7d6b;--grad:linear-gradient(120deg,#ff9a76,#e5405e);--gap:max(20px,calc((100vw - 1120px)/2))}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html{background:var(--bg)}
@@ -136,3 +136,4 @@ dialog{border:0;padding:0;margin:auto;width:min(340px,calc(100vw - 40px));backgr
 .tile[aria-pressed=true] .chosen{background:#d3304f}.tile[aria-pressed=true] .chosen svg{opacity:1}.tile[aria-pressed=true] .frame{box-shadow:0 0 0 3px var(--bg),0 0 0 6px #d3304f}.tile[aria-pressed=true] .poster{opacity:.6}.editing em{display:none}
 .editing nav{display:none}
 .pickbar{position:fixed;inset-inline:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:440px;margin:auto;display:flex;gap:8px;padding:8px;border-radius:99px;background:#2b2628e6;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 10px 40px #000a,inset 0 0 0 1px var(--line);z-index:3}.pickbar button{flex:1;font-weight:600;border-radius:99px;min-height:52px}
+.boot nav{visibility:hidden}
