@@ -173,3 +173,13 @@ export const badges = s => [
   ['בינג׳', '5 פרקים ביום אחד', s.bestDay, 5], ['אוספים', '10 סדרות ברשימה', s.shows, 10],
   ['דעה משלי', 'דירוג ראשון', s.rated, 1], ['מבקרי הטלוויזיה', '25 דירוגים', s.rated, 25],
 ].map(([name, text, have, need]) => ({ name, text, have: Math.min(have, need), need, got: have >= need }));
+
+// What friends may see: each show and movie in the list, how far along, the last episode marked, and the rating.
+export function snapshot(shows, movies, now) {
+  const s = shows.map(x => {
+    const p = progress(x, now), at = Math.max(0, ...Object.values(x.watched)), last = x.eps.filter(e => x.watched[e.id] === at).at(-1);
+    return { k: 's', id: x.id, name: x.name, img: x.img, seen: p.seen, total: p.total, at, s: last?.s || 0, n: last?.n || 0, rate: x.rate || 0, fav: !!x.fav };
+  });
+  const m = movies.map(x => ({ k: 'm', id: x.id, name: x.name, img: x.img, seen: x.watched ? 1 : 0, total: 1, at: x.watched || 0, s: 0, n: 0, rate: x.rate || 0, fav: !!x.fav }));
+  return [...s, ...m].sort((a, b) => b.at - a.at || a.id - b.id);
+}

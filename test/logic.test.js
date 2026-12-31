@@ -83,3 +83,8 @@ test('stats: time, bulk marks left out of the months, badges', () => {
 test('daily changes with the day; owned ids are left out', () => {
   assert.notEqual(L.daily([1, 2, 3], now), L.daily([1, 2, 3], now + 864e5)); assert.equal(L.daily([], now), null);
 });
+test('snapshot: how far, last episode, newest first', () => {
+  const s = { id: 1, name: 'A', img: null, rate: 4, eps: [{ id: 11, s: 1, n: 1, at: '2020-01-01' }, { id: 12, s: 1, n: 2, at: '2020-01-02' }], watched: { 11: 50, 12: 50 } };
+  const r = L.snapshot([{ ...s, id: 2, watched: {} }, s], [{ id: 9, name: 'M', img: null, watched: 70 }], now);
+  assert.deepEqual(r.map(x => [x.k, x.id, x.seen, x.s, x.n]), [['m', 9, 1, 0, 0], ['s', 1, 2, 1, 2], ['s', 2, 0, 0, 0]]);
+});

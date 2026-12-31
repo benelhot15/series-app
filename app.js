@@ -3,6 +3,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import * as push from './push.js';
 import * as tmdb from './tmdb.js';
+import * as friends from './friends.js';
 import { edgeBack } from './swipe.js';
 import { SERVICES, GENRES, mine as myServices, choose } from './services.js';
 
@@ -21,7 +22,7 @@ function h(tag, props = {}, ...kids) {
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...kids.flat().filter(k => k != null && k !== false));
+  el.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
   return el;
 }
 const ICONS = {
@@ -29,6 +30,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5"/>', close: '<path d="M7 7l10 10M17 7L7 17"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  people: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.500c.6-3.600 3-5.500 6.500-5.500s5.900 1.900 6.500 5.500M16 5.300a3.500 3.500 0 010 6.400M18 14.500c1.900.8 3.100 2.500 3.500 5"/>',
   bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 21h4"/>',
 };
 function icon(name) {
@@ -111,6 +113,7 @@ function back() {
   scrollTo(0, t.y || 0);
 }
 function turn(v, id = null) {
+  leaving = null; if (['me', 'friends'].includes(v)) setTimeout(meet);
   view = v; openId = id; openSeason = null; openEp = null; $('toast').hidden = true;
   render(); scrollTo(0, 0);
   main.classList.add('enter');
@@ -209,16 +212,105 @@ function meView() {
     s.top.length > 0 && [h('h2', {}, 'הכי הרבה זמן'), h('ul', { class: 'tops' }, s.top.map(({ show, minutes }) => h('li', {}, h('button', { onclick: () => openShow(show.id) },
       h('span', {}, h('bdi', {}, show.name), h('b', {}, time(minutes))), h('i', { style: `width:${minutes / s.top[0].minutes * 100}%` })))))],
   ];
-  return [h('h1', { class: 'page' }, 'הצפייה שלי'),
+  return [h('h1', { class: 'page' }, 'הצפייה שלי'), friendsCard(),
     s.eps || s.movies ? data() : h('p', { class: 'note' }, 'אחרי שיסומנו פרקים או סרטים, כאן יופיעו הנתונים שלך.'),
     h('h2', {}, 'תגים', h('small', {}, `${all.filter(b => b.got).length} מתוך ${all.length}`)),
     h('ul', { class: 'badges' }, all.map(b => h('li', { class: b.got ? 'got' : null }, h('span', { class: 'medal' }, icon(b.got ? 'check' : 'star')), h('b', {}, b.name), h('small', {}, b.text), !b.got && h('small', {}, `${num(b.have)} מתוך ${num(b.need)}`)))),
     h('section', { class: 'backup' }, h('h2', {}, 'גיבוי'),
-    h('p', {}, 'הרשימה נשמרת רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
+    h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 14.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 15.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
+}
+// Friends. Everything a friend sent is drawn as text.
+let joining = {}, nameDraft = null, inviting = null, waiting = false, leaving = null, shareTimer;
+function share(wait = 3000) {
+  if (!friends.me()) return;
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => friends.share(L.snapshot([...shows.values()], [...movies.values()], Date.now())), wait);
+}
+async function meet() {
+  const fresh = await friends.refresh().catch(() => null);
+  if (!fresh) return;
+  if (['me', 'friends', 'friend'].includes(view) && !main.contains(document.activeElement?.closest('input'))) render();
+  if (fresh.length) toast(`${fresh.join(', ')} עכשיו ברשימת החברים שלך`);
+}
+async function attempt(act, errors = {}) {
+  if (waiting) return;
+  waiting = true; render();
+  try { await act(); } catch (e) { toast(errors[e.status] || 'זה לא הצליח. כדאי לבדוק את החיבור ולנסות שוב'); }
+  waiting = false; render();
+}
+const face = f => h('span', { class: 'face', style: `--h:${[...f.id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 360}`, 'aria-hidden': 'true' }, [...f.name][0]);
+const ago = at => { const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5 + 0.5); return d <= 0 ? 'היום' : d === 1 ? 'אתמול' : d === 2 ? 'לפני יומיים' : d < 31 ? `לפני ${d} ${d > 10 ? 'יום' : 'ימים'}` : date(at); };
+const lastLine = x => x.k === 'm' ? 'סרט' : x.s ? code(x) : `${x.seen} פרקים`;
+function friendRow(f) {
+  const last = f.list.find(x => x.at);
+  return h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => enter('friend', f.id) }, face(f), h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, f.name),
+    h('small', {}, last ? [h('bdi', {}, last.name), ` · ${ago(last.at)}`] : 'עוד לא סומן כלום'))));
+}
+function friendsCard() {
+  if (!friends.on) return null;
+  const all = friends.list();
+  if (all.length) return h('section', { class: 'circle' }, h('div', { class: 'lhead' }, h('h2', {}, h('button', { onclick: () => enter('friends') }, h('span', {}, 'חברים'), icon('back')))), h('div', { class: 'rows' }, all.slice(0, 4).map(friendRow)));
+  return h('section', { class: 'pcard' }, icon('people'), h('div', {}, h('b', {}, 'מה חברים שלך רואים?'), h('small', {}, 'מזמינים חבר, ואחרי האישור כל אחד רואה את הבחירות של השני.'),
+    h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: () => enter('friends') }, 'הזמנת חבר'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))));
+}
+const SHARED = 'חברים שאישרת רואים את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, ואת הדירוגים. רק הם.';
+// The name field keeps what was typed when the screen is drawn again.
+const nameField = () => h('label', { class: 'line' }, h('span', {}, 'השם שחברים יראו'), h('input', { value: nameDraft ?? friends.me()?.name ?? '', maxlength: 30, autocomplete: 'given-name', enterkeyhint: 'done', oninput: e => { nameDraft = e.target.value; } }));
+const typedName = () => (nameDraft ?? friends.me()?.name ?? '').trim();
+async function ensureName() { if (!friends.me() || typedName() !== friends.me().name) await friends.name(typedName()); share(0); }
+async function sendInvite() {
+  const url = friends.link(inviting), text = `אני רוצה שנראה אחד לשני מה אנחנו רואים באפליקציה "הפרק הבא". הקוד להצטרפות: ${friends.pretty(inviting)}`;
+  if (navigator.share) return navigator.share({ text, url }).catch(() => {});
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('ההזמנה הועתקה'); } catch { toast('לא הצלחתי להעתיק. אפשר לשלוח את הקוד ביד'); }
+}
+function friendsView() {
+  const mine = friends.me(), all = friends.list();
+  const invite = () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); inviting = await friends.invite(); }); };
+  return [backButton(), h('h1', { class: 'page' }, 'חברים'), all.length > 0 && h('div', { class: 'rows' }, all.map(friendRow)),
+    h('section', { class: 'ask' }, h('h2', {}, inviting ? 'ההזמנה מוכנה' : all.length ? 'להזמין עוד חבר' : 'להזמין חבר'),
+      inviting ? [h('p', {}, 'שולחים לחבר את הקישור. ההזמנה טובה לחבר אחד, למשך שבועיים.'), h('b', { class: 'code', dir: 'ltr' }, friends.pretty(inviting)),
+        h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: sendInvite }, 'שליחת ההזמנה'), h('button', { class: 'glass', disabled: waiting, onclick: invite }, 'הזמנה לחבר נוסף'))]
+      : [h('p', {}, SHARED), !mine && nameField(), h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: invite }, waiting ? 'רגע…' : 'יצירת הזמנה'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))]),
+    mine && h('section', { class: 'backup' }, h('h2', {}, 'השיתוף שלי'), h('p', {}, SHARED), nameField(),
+      h('div', { class: 'acts' }, h('button', { class: 'glass', disabled: waiting, onclick: () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); toast('השם נשמר'); }); } }, 'שמירת השם'),
+        h('button', { class: 'glass', disabled: waiting, onclick: () => { if (leaving !== 'all') { leaving = 'all'; return render(); } leaving = null; attempt(async () => { await friends.leave(); inviting = nameDraft = null; toast('השיתוף הופסק, והמידע נמחק מהשרת'); }); } }, leaving === 'all' ? 'כן, להפסיק ולמחוק' : 'הפסקת השיתוף')),
+      leaving === 'all' && h('small', {}, 'כל החברים יוסרו, ומה ששיתפת יימחק מהשרת. הרשימה שלך במכשיר נשארת.'))];
+}
+const inBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
+function joinView() {
+  const j = joining;
+  const look = () => attempt(async () => { j.from = await friends.peek(j.code); }, { 404: 'הקוד לא מוכר, כבר נוצל או שפג תוקפו' });
+  if (j.code && !j.from && !j.asked) { j.asked = true; setTimeout(look); }
+  const enterCode = [h('p', {}, 'הקוד נמצא בהודעה שקיבלת מהחבר.'), h('label', { class: 'line' }, h('span', {}, 'קוד הזמנה'), h('input', { value: j.typed ?? j.code ?? '', dir: 'ltr', maxlength: 12, autocapitalize: 'characters', autocomplete: 'off', oninput: e => { j.typed = e.target.value; } })),
+    h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: () => { j.code = (j.typed ?? j.code ?? '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); if (j.code.length !== 10) return toast('בקוד יש 10 אותיות ומספרים'); look(); } }, waiting ? 'רגע…' : 'המשך'))];
+  const known = () => [h('h2', {}, 'הזמנה מ-', h('bdi', {}, j.from)),
+    inBrowser() && !j.stay ? [h('p', {}, 'קודם כדאי להתקין את האפליקציה, כי מה שמסמנים כאן בדפדפן לא עובר אליה:'),
+      h('ol', { class: 'steps' }, ['מעתיקים את הקוד שכאן למטה.', 'לוחצים על כפתור השיתוף של Safari ואז על "הוספה למסך הבית".', 'פותחים את האפליקציה מהאייקון, נכנסים ל"אני", לוחצים על "יש לי קוד" ומדביקים.'].map(t => h('li', {}, t))),
+      h('b', { class: 'code', dir: 'ltr' }, friends.pretty(j.code)),
+      h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: async () => { try { await navigator.clipboard.writeText(friends.pretty(j.code)); toast('הקוד הועתק'); } catch { toast('לא הצלחתי להעתיק. אפשר לרשום את הקוד'); } } }, 'העתקת הקוד'), h('button', { class: 'glass', onclick: () => { j.stay = true; render(); } }, 'להמשיך בדפדפן'))]
+    : [h('p', {}, 'אחרי האישור תראו זה את הבחירות של זה. ', SHARED), nameField(),
+      h('div', { class: 'acts' }, h('button', { class: 'cta', disabled: waiting, onclick: () => { if (!typedName()) return toast('צריך לכתוב שם'); attempt(async () => { await ensureName(); const id = await friends.accept(j.code); joining = {}; go('me'); enter('friend', id); }, { 400: 'זו הזמנה שיצרת בעצמך. צריך לשלוח אותה לחבר', 404: 'ההזמנה כבר נוצלה או שפג תוקפה', 409: 'רשימת החברים מלאה' }); } }, waiting ? 'רגע…' : 'אישור ושיתוף'), h('button', { class: 'glass', onclick: back }, 'לא עכשיו'))]];
+  return [backButton(), h('h1', { class: 'page' }, 'הצטרפות לחבר'), h('section', { class: 'ask' }, j.from ? known() : enterCode)];
+}
+function friendView() {
+  const f = friends.list().find(x => x.id === openId);
+  if (!f) return [backButton(), h('h1', { class: 'page' }, 'חברים'), h('p', { class: 'note' }, 'החבר הזה כבר לא ברשימה.')];
+  const open = x => x.k === 'm' ? openMovie(x.id) : openShow(x.id), has = x => (x.k === 'm' ? movies : shows).has(x.id);
+  const mark = x => has(x) ? h('em', {}, 'גם אצלך') : null, starsOf = x => x.rate ? h('span', { class: 'mine', role: 'img', 'aria-label': `דירוג ${x.rate} מתוך 5` }, '★'.repeat(x.rate)) : null;
+  const wall = (title, list, line) => list.length > 0 && [h('h2', {}, title, h('small', {}, String(list.length))), h('div', { class: 'wall' }, list.map(x => cardTile(x, open, [line(x), starsOf(x) && [' ', starsOf(x)]].flat(), mark(x))))];
+  const s = f.list.filter(x => x.k === 's'), m = f.list.filter(x => x.k === 'm'), recent = f.list.filter(x => x.at).slice(0, 8), both = f.list.filter(has).length;
+  return [backButton(), h('div', { class: 'who' }, face(f), h('div', {}, h('h1', { dir: 'auto' }, f.name), h('small', {}, [s.length === 1 ? 'סדרה אחת' : `${s.length} סדרות`, m.length === 1 ? 'סרט אחד' : `${m.length} סרטים`, both && `${both} גם אצלך`].filter(Boolean).join(' · ')))),
+    !f.list.length && h('p', { class: 'note' }, 'עוד אין כאן בחירות. הן יופיעו אחרי שיתווספו סדרות או סרטים.'),
+    recent.length > 0 && [h('h2', {}, 'נצפה לאחרונה'), h('div', { class: 'rows' }, recent.map(x => h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => open(x) }, poster(x),
+      h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, x.name), h('span', {}, lastLine(x)), h('small', {}, ago(x.at), starsOf(x) && ' · ', starsOf(x)))))))],
+    wall('סדרות', s, x => x.total && x.seen >= x.total ? 'הכול נצפה' : x.seen ? `${x.seen} מתוך ${x.total}` : 'לא התחילה עדיין'),
+    wall('סרטים', m, x => x.seen ? 'נצפה' : 'לצפייה'),
+    h('div', { class: 'acts end' }, h('button', { class: 'glass', disabled: waiting, onclick: () => { if (leaving !== f.id) { leaving = f.id; return render(); } leaving = null; attempt(async () => { await friends.remove(f.id); back(); toast('הוסר מרשימת החברים'); }); } }, leaving === f.id ? 'כן, להסיר' : 'הסרה מהחברים')),
+    leaving === f.id && h('small', {}, 'אחרי ההסרה אף אחד משניכם לא יראה את השני.')];
 }
 const hits = () => {
   if (query.trim().length < 2) return discover();
@@ -258,7 +350,7 @@ const searchView = () => [h('h1', { class: 'page' }, 'חיפוש'),
 // Movies
 function saveMovie(m) {
   try { store.putMovie(m); } catch { toast('האחסון במכשיר מלא, השינוי לא נשמר'); return false; }
-  movies.set(m.id, m); return true;
+  movies.set(m.id, m); share(); return true;
 }
 const keep = m => ({ id: m.id, name: m.name, orig: m.orig, year: m.year, img: m.img, release: m.release || null, runtime: m.runtime || null, watched: 0, rate: 0, fav: false, added: Date.now() });
 function editMovie(id, change, text) {
@@ -545,16 +637,18 @@ $('file').addEventListener('change', async e => {
 });
 
 function render() {
-  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView }[view]();
+  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView }[view]();
   main.replaceChildren(...made.flat(3).filter(Boolean));
   main.className = view;
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
   if (cur) pills.scrollLeft = cur.offsetLeft - pills.clientWidth / 2 + cur.clientWidth / 2;
   for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.v === from);
   canSwipe(trail.length > 0);
+  share();
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => { go(b.dataset.v); if (view === 'search') $('q').focus(); });
 
+const TYPING = ['search', 'join', 'friends']; // screens with a text field, not redrawn while someone may be typing
 let updating = false;
 async function update() {
   if (updating || !navigator.onLine) return;
@@ -568,10 +662,10 @@ async function update() {
     await new Promise(r => setTimeout(r, 600));
   }
   updating = false;
-  if (changed && view !== 'search') render();
+  if (changed && !TYPING.includes(view)) render();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view !== 'search') render(); update(); } });
-render(); update();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!TYPING.includes(view)) render(); update(); meet(); } else share(0); });
+render(); update(); meet();
 // While a page is dragged away, the one it was opened from shows beneath it as it was.
 canSwipe = edgeBack(main, () => {
   const t = trail.at(-1);
@@ -583,6 +677,13 @@ canSwipe(trail.length > 0);
 function follow(id) { if (shows.has(id)) openShow(id); else go('calendar'); }
 const at = location.hash.match(/^#(?:show-(\d+)|calendar)$/);
 if (at) { history.replaceState(null, '', './'); follow(Number(at[1])); }
+// An invitation link. The address is cleaned, so that opening the app again doesn't ask again.
+function invited() {
+  const code = location.hash.match(/^#friend-([0-9A-Za-z-]{10,12})$/)?.[1];
+  if (!code) return;
+  history.replaceState(null, '', './'); joining = { code }; go('me'); enter('join');
+}
+invited(); addEventListener('hashchange', invited);
 navigator.serviceWorker?.addEventListener('message', e => { if ('open' in (e.data || {})) follow(e.data.open); });
 push.sync([...shows.values()]);
 // A new version takes over by itself, except on the very first visit.
