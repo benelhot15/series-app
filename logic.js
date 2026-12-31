@@ -88,7 +88,7 @@ export function readBackup(text) {
   for (const m of movies) if (!Number.isInteger(m?.id) || typeof m.name !== 'string') throw new Error('bad movie');
   const f = d.friend, friend = ['id', 'secret', 'name'].every(k => typeof f?.[k] === 'string' && f[k]) ? f : null;
   const services = Array.isArray(d.services) ? d.services.filter(Number.isInteger) : null;
-  const photo = typeof d.photo === 'string' && d.photo.startsWith('data:image/jpeg;base64,') ? d.photo : null;
+  const photo = typeof d.photo === 'string' && /^(data:image\/jpeg;base64,|avatars\/[a-z]+\.svg$|https:\/\/static\.tvmaze\.com\/)/.test(d.photo) ? d.photo : null;
   return { shows: d.shows, movies, friend, services, photo };
 }
 export const mergeMovie = (cur, old) => cur ? { ...cur, watched: cur.watched || old.watched || 0, rate: cur.rate || old.rate || 0, fav: cur.fav || old.fav || false } : old;
@@ -185,4 +185,11 @@ export function snapshot(shows, movies, now) {
   });
   const m = movies.map(x => ({ k: 'm', id: x.id, name: x.name, img: x.img, seen: x.watched ? 1 : 0, total: 1, at: x.watched || 0, s: 0, n: 0, rate: x.rate || 0, fav: !!x.fav }));
   return [...s, ...m].sort((a, b) => b.at - a.at || a.id - b.id);
+}
+
+// Characters that have a picture, each once: the same one can appear for several actors.
+export function faces(cast, max = 20) {
+  const seen = new Set();
+  return cast.map(x => x.character).filter(c => c?.image?.medium && !seen.has(c.name) && seen.add(c.name)).slice(0, max)
+    .map(c => ({ name: c.name, img: c.image.medium.replace(/^http:/, 'https:') }));
 }

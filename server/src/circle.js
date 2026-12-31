@@ -10,8 +10,8 @@ const text = (s, max) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f
 const whole = (n, max) => Number.isInteger(n) && n >= 0 && n <= max ? n : 0;
 const picture = s => typeof s === 'string' && s.length < 300 && /^https:\/\/(static\.tvmaze\.com|image\.tmdb\.org)\/[\w./-]+$/.test(s) ? s : null;
 
-// A small square JPEG made on the phone, or nothing.
-const photo = s => typeof s === 'string' && s.length < 60000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : null;
+// A small square JPEG made on the phone, one of the app's drawings, or a character's picture from TVmaze.
+const photo = s => typeof s === 'string' && (s.length < 60000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(s) || /^avatars\/[a-z]{2,12}\.svg$/.test(s) || s.startsWith('https://static.tvmaze.com/') && picture(s)) ? s : null;
 
 // Keeps only the known fields, so that nothing else reaches a friend's phone.
 export function clean(list, now) {

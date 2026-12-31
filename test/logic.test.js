@@ -91,3 +91,7 @@ test('snapshot: how far, last episode, newest first', () => {
   const r = L.snapshot([{ ...s, id: 2, watched: {} }, s], [{ id: 9, name: 'M', img: null, watched: 70 }], now);
   assert.deepEqual(r.map(x => [x.k, x.id, x.seen, x.s, x.n]), [['m', 9, 1, 0, 0], ['s', 1, 2, 1, 2], ['s', 2, 0, 0, 0]]);
 });
+test('faces: only characters with a picture, each once', () => {
+  const c = (name, medium) => ({ character: { name, image: medium ? { medium } : null } });
+  assert.deepEqual(L.faces([c('A', 'http://static.tvmaze.com/a.jpg'), c('A', 'x'), c('B'), c('C', 'c')]), [{ name: 'A', img: 'https://static.tvmaze.com/a.jpg' }, { name: 'C', img: 'c' }]);
+});

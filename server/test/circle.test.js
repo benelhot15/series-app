@@ -60,6 +60,7 @@ test('a photo reaches friends and the invited; anything but a small JPEG is drop
   await f('me', { ...a, photo: ok });
   assert.equal((await f('peek', { code })).photo, ok);
   assert.equal((await f('accept', { ...b, code })).friends[0].photo, ok);
+  for (const good of ['avatars/owl.svg', 'https://static.tvmaze.com/uploads/images/medium_portrait/0/3.jpg', ok]) { await f('me', { ...a, photo: good }); assert.equal((await f('friends', b)).friends[0].photo, good); }
   await f('me', { ...a, list: [] }); assert.equal((await f('friends', b)).friends[0].photo, ok);
-  for (const bad of ['', 'https://x.example/a.jpg', 'data:image/svg+xml;base64,/9j/AA', ok + 'A'.repeat(60000), 5]) { await f('me', { ...a, photo: ok }); await f('me', { ...a, photo: bad }); assert.equal((await f('friends', b)).friends[0].photo, null); }
+  for (const bad of ['', 'https://x.example/a.jpg', 'avatars/../x.svg', 'https://static.tvmaze.com.evil.example/a.jpg', 'data:image/svg+xml;base64,/9j/AA', ok + 'A'.repeat(60000), 5]) { await f('me', { ...a, photo: ok }); await f('me', { ...a, photo: bad }); assert.equal((await f('friends', b)).friends[0].photo, null); }
 });

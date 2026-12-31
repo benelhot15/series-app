@@ -221,7 +221,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 19.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 20.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -262,7 +262,7 @@ function friendsCard() {
 }
 const waitingText = () => friends.waiting() === 1 ? 'הזמנה אחת עוד מחכה לאישור. עד שהחבר ידביק את הקוד באפליקציה שלו ויאשר, אין מה לראות.' : `${friends.waiting()} הזמנות עוד מחכות לאישור. עד שחבר ידביק את הקוד באפליקציה שלו ויאשר, הרשימה שלו לא מופיעה.`;
 const SHARED = 'חברים שאישרת רואים את השם והתמונה שלך, את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, ואת הדירוגים. רק הם.';
-const pickPhoto = () => $('photo').click();
+const pickPhoto = () => enter('avatar');
 const selfFace = () => { const m = friends.me(), p = friends.photo(); return p || m ? face({ id: m?.id || 'me', name: m?.name || '?', photo: p }) : h('span', { class: 'face none' }, icon('people')); };
 // Cuts the middle square and shrinks it. Drawing it anew also drops what the camera wrote in the file, such as the place.
 async function shrink(file) {
@@ -276,8 +276,24 @@ async function shrink(file) {
     throw new Error('too big');
   } finally { URL.revokeObjectURL(url); }
 }
-const photoField = () => h('div', { class: 'line photo' }, selfFace(), h('button', { class: 'glass', onclick: pickPhoto }, friends.photo() ? 'החלפת תמונה' : 'הוספת תמונה'),
-  friends.photo() && h('button', { class: 'glass', onclick: () => { friends.setPhoto(null); share(0); render(); toast('התמונה הוסרה'); } }, 'הסרה'));
+// Choosing one's picture: funny drawings of our own, characters from one's shows, or a picture from the phone.
+const DRAWN = { popcorn: 'פופקורן במשקפי שמש', telly: 'טלוויזיה קורצת', cat: 'חתול במשקפי תלת־ממד', ghost: 'רוח מבוהלת', owl: 'ינשוף עייף', alien: 'חייזר מבולבל', vampire: 'ערפד עם שן אחת', duck: 'ברווז בלש', robot: 'רובוט מאוהב', toast: 'מלך הטוסט', zombie: 'זומבי', dragon: 'דרקון' };
+const KNOWN = [[526, 'המשרד'], [431, 'חברים'], [216, 'ריק ומורטי'], [84, 'איש משפחה'], [169, 'שובר שורות'], [2993, 'דברים מוזרים'], [82, 'משחקי הכס'], [66, 'המפץ הגדול'], [171, 'איך פגשתי את אמא']];
+function wear(p) { friends.setPhoto(p); share(0); back(); toast('התמונה נשמרה'); }
+const pick = (src, name) => h('button', { class: 'pick', 'aria-label': name, 'aria-pressed': String(friends.photo() === src), onclick: () => wear(src) }, h('img', { class: 'face', src, alt: '', loading: 'lazy', decoding: 'async' }));
+function castRow(id, title) {
+  const rail = h('div', { class: 'rail picks' }, [1, 2, 3, 4].map(() => h('span', { class: 'pick' }, h('span', { class: 'face ghost' })))), box = h('section', { class: 'castrow' }, h('h2', {}, h('bdi', {}, title)), rail);
+  whenNear(box, () => api.cast(id).then(l => l.length ? rail.replaceChildren(...l.map(c => { const b = pick(c.img, c.name); b.append(h('small', { dir: 'auto' }, c.name.split(' ')[0])); return b; })) : box.remove(), () => box.remove()));
+  return box;
+}
+function avatarView() {
+  const own = L.seeds([...shows.values()], 12), rest = KNOWN.filter(([id]) => !own.some(s => s.id === id));
+  return [backButton(), h('h1', { class: 'page' }, 'התמונה שלי'), h('div', { class: 'mine-now' }, selfFace(), h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: () => $('photo').click() }, icon('camera'), 'מהטלפון'),
+      friends.photo() && h('button', { class: 'glass', onclick: () => { friends.setPhoto(null); share(0); render(); toast('התמונה הוסרה'); } }, 'הסרה'))),
+    h('h2', {}, 'מצחיקות'), h('div', { class: 'drawn' }, Object.entries(DRAWN).map(([k, name]) => pick(`avatars/${k}.svg`, name))),
+    own.map(s => castRow(s.id, s.name)), rest.map(([id, name]) => castRow(id, name))];
+}
+const photoField = () => h('div', { class: 'line photo' }, selfFace(), h('button', { class: 'glass', onclick: pickPhoto }, friends.photo() ? 'החלפת תמונה' : 'בחירת תמונה'));
 // The name field keeps what was typed when the screen is drawn again.
 const nameField = () => h('label', { class: 'line' }, h('span', {}, 'השם שחברים יראו'), h('input', { value: nameDraft ?? friends.me()?.name ?? '', maxlength: 30, autocomplete: 'given-name', enterkeyhint: 'done', oninput: e => { nameDraft = e.target.value; } }));
 const typedName = () => (nameDraft ?? friends.me()?.name ?? '').trim();
@@ -650,7 +666,7 @@ $('photo').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try { friends.setPhoto(await shrink(f)); } catch { return toast('לא הצלחתי לפתוח את התמונה הזאת. אפשר לנסות אחרת'); }
-  share(0); render(); toast('התמונה נשמרה');
+  share(0); if (view === 'avatar') back(); else render(); toast('התמונה נשמרה');
 });
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -667,7 +683,7 @@ $('file').addEventListener('change', async e => {
 });
 
 function render() {
-  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView }[view]();
+  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView, avatar: avatarView }[view]();
   main.replaceChildren(...made.flat(3).filter(Boolean));
   main.className = view;
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');

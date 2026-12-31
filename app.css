@@ -122,3 +122,7 @@ img.face{object-fit:cover;background:var(--card)}.face.none{background:var(--car
 .self{position:relative;flex:none;border-radius:50%}.self .face{width:60px;height:60px}.self i{position:absolute;inset:auto auto -3px -5px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#171213;box-shadow:0 0 0 3px var(--bg)}.self i svg{width:15px;height:15px}
 .photo{display:flex;align-items:center;gap:10px}.photo .face{display:grid;margin:0;width:64px;height:64px}.photo .glass{min-height:46px;padding:0 18px}.line.photo>span.face{display:grid;margin:0}
 .big-face{width:84px;height:84px;margin-bottom:12px}
+img.face{object-position:50% 8%}
+.avatar .page{padding-inline-start:60px;padding-top:calc(20px + env(safe-area-inset-top))}.mine-now{display:flex;align-items:center;gap:20px}.mine-now .face{width:104px;height:104px;font-size:44px}.mine-now .face svg{width:44px;height:44px}.mine-now .acts{margin:0}
+.drawn{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:14px;justify-items:center}.pick{border-radius:20px;text-align:center}.pick .face{width:78px;height:78px}.pick[aria-pressed=true] .face{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--hot)}
+.rail.picks{padding-top:7px;min-height:118px}.picks .pick{flex:0 0 78px}.pick small{display:block;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

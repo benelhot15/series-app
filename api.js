@@ -1,5 +1,5 @@
 // Shows and episodes. TVmaze: free, no key, CC BY-SA.
-import { packShow, isHebrew, localTitles, mergeHits } from './logic.js';
+import { faces, packShow, isHebrew, localTitles, mergeHits } from './logic.js';
 import { NAMES } from './names.js';
 import * as tmdb from './tmdb.js';
 const BASE = 'https://api.tvmaze.com';
@@ -11,6 +11,12 @@ async function get(path, tries = 3) {
   return r.json();
 }
 const find = async q => (await get('/search/shows?q=' + encodeURIComponent(q))).map(x => packShow(x.show));
+
+const casts = new Map();
+export async function cast(id) {
+  if (!casts.has(id)) casts.set(id, faces(await get(`/shows/${id}/cast`)));
+  return casts.get(id);
+}
 
 // The TVmaze show behind a TMDB one, or null.
 export async function fromTmdb(id) {
