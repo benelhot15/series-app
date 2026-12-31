@@ -25,6 +25,7 @@ async function row(env, type, kind, query) {
   const page = Math.min(Math.max(parseInt(query.get('page')) || 1, 1), PAGES);
   const discover = (p, n = page) => get(env, '/discover/' + kind, { sort_by: 'popularity.desc', include_adult: 'false', page: n, ...p });
   const trend = (span, n) => get(env, `/trending/${kind}/${span}`, { page: n });
+  const trending = async () => (await Promise.all([1, 2, 3, 4, 5, 6].map(n => trend('week', n)))).flatMap(r => r.results);
   const services = ids(query.get('on')), genre = ids(query.get('genre')), id = ids(query.get('id'));
   const on = { watch_region: REGION, with_watch_providers: services, with_watch_monetization_types: 'flatrate|free|ads' };
   const since = n => tv ? { 'air_date.gte': day(-n), 'air_date.lte': day(0) } : { 'primary_release_date.gte': day(-n), 'primary_release_date.lte': day(0) };
@@ -32,14 +33,16 @@ async function row(env, type, kind, query) {
   const hotFirst = async (hot, rest) => page === 1 ? { results: (await hot()).results, total_pages: PAGES } : discover(rest, page - 1);
   if (type === 'day' || type === 'week') return trend(type, page);
   if (type === 'like' && id && !id.includes('|')) return get(env, `/${kind}/${id}/recommendations`, { page });
-  if (type === 'hot' && services) return hotFirst(() => discover({ ...on, ...since(tv ? 45 : 365) }), on);
+  // Trending titles that the service has, then what is popular on it.
+  if (type === 'hot' && services) return hotFirst(async () => {
+    const [week, has] = await Promise.all([trending(), Promise.all([1, 2, 3, 4, 5, 6].map(n => discover(on, n)))]);
+    const there = new Set(has.flatMap(r => r.results).map(x => x.id));
+    return { results: week.filter(x => there.has(x.id)) };
+  }, on);
   if (type === 'new' && services) return discover({ ...on, ...(tv ? { 'first_air_date.gte': day(-270), 'first_air_date.lte': day(0), 'vote_count.gte': 5 } : since(270)) });
   if (type === 'top') return discover({ sort_by: 'vote_average.desc', 'vote_count.gte': tv ? 1500 : 5000 });
   if (type === 'israel') { const il = tv ? { with_origin_country: REGION } : { with_original_language: 'he' }; return hotFirst(() => discover({ ...il, ...since(400) }, 1), il); }
-  if (type === 'genre' && genre) return hotFirst(async () => {
-    const all = await Promise.all([1, 2, 3, 4, 5, 6].map(n => trend('week', n)));
-    return { results: all.flatMap(r => r.results).filter(x => x.genre_ids?.includes(Number(genre))) };
-  }, { with_genres: genre, 'vote_count.gte': 100 });
+  if (type === 'genre' && genre) return hotFirst(async () => ({ results: (await trending()).filter(x => x.genre_ids?.includes(Number(genre))) }), { with_genres: genre, 'vote_count.gte': 100 });
   if (type === 'cinema' && !tv) {
     const r = await get(env, '/movie/now_playing', { region: REGION, page });
     return { ...r, results: r.results.filter(x => x.release_date >= day(-120)) }; // old films shown again are left out
