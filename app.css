@@ -94,3 +94,6 @@ nav{max-width:440px}
 .sub{display:block;margin:16px 0 8px}
 .credit{display:flex;align-items:center;gap:14px;margin-top:18px}.credit img{flex:none}.credit small{text-align:left}
 .tile.busy .frame{animation:pulse .8s infinite alternate}
+.under{position:fixed;inset:0;overflow:hidden;z-index:0}.under main{filter:brightness(.6)}
+.swiping #main{z-index:1;background:var(--bg);min-height:100vh;box-shadow:0 0 40px #000}
+html{overflow-x:clip}
