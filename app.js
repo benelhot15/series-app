@@ -207,9 +207,37 @@ function seriesView() {
   return out;
 }
 const num = n => Math.round(n).toLocaleString('he-IL');
+const myStats = () => L.withMovies(L.stats([...shows.values()], Date.now()), [...movies.values()]);
+const time = m => m < 60 ? `${num(m)} דק׳` : `${num(m / 60)} שע׳`;
+// Me next to my friends. Mine stands out in colour; the names and numbers say the rest.
+const MEASURES = { min: ['זמן', 'זמן צפייה', time], eps: ['פרקים', 'פרקים', num], movies: ['סרטים', 'סרטים', num], recent: ['30 יום', 'פרקים ב-30 הימים האחרונים', num] };
+let measure = 'min';
+function board() {
+  const all = friends.list();
+  if (!all.length) return null;
+  const now = Date.now(), [, title, say] = MEASURES[measure];
+  const people = L.ranking([{ me: true, name: 'אני', sums: L.sums(myStats()) }, ...all.map(f => ({ f, name: f.name, sums: L.friendSums(f, now) }))], measure);
+  const top = Math.max(1, ...people.map(p => p.sums[measure] ?? 0)), unknown = people.some(p => p.sums[measure] == null);
+  return h('section', { class: 'board' }, h('h2', {}, 'אני והחברים', h('small', {}, `מקום ${1 + people.filter(p => (p.sums[measure] ?? -1) > people.find(x => x.me).sums[measure]).length} מתוך ${people.length}`)),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'מה להשוות' }, Object.entries(MEASURES).map(([k, [short, long]]) => h('button', { 'aria-pressed': String(k === measure), 'aria-label': long, onclick: () => { measure = k; refresh(); } }, short))),
+    h('ul', { class: 'tops' }, people.map(p => {
+      const n = p.sums[measure], inner = [p.me ? selfFace() : face(p.f), h('div', {}, h('span', {}, h('bdi', {}, p.name), h('b', {}, n == null ? 'עוד לא ידוע' : say(n))), h('i', { style: `width:${(n ?? 0) / top * 100}%` }))];
+      return h('li', { class: p.me ? 'mine-row' : null }, p.me ? h('div', { class: 'person' }, inner) : h('button', { class: 'person', onclick: () => enter('friend', p.f.id) }, inner));
+    })),
+    h('small', {}, [title, unknown && 'מה שעוד לא ידוע יופיע אחרי שהאפליקציה של החבר תתעדכן'].filter(Boolean).join('. ') + '.'));
+}
+function versus(f) {
+  const a = L.sums(myStats()), b = L.friendSums(f, Date.now());
+  const both = f.list.filter(x => x.k === 's' && shows.has(x.id)).map(x => ({ x, seen: L.progress(shows.get(x.id), Date.now()).seen })).filter(c => c.seen || c.x.seen).slice(0, 6);
+  return [h('h2', {}, 'אני מול ', h('bdi', {}, f.name)),
+    h('ul', { class: 'versus' }, Object.entries(MEASURES).map(([k, [, title, say]]) => h('li', {}, h('span', {}, h('b', {}, say(a[k])), h('small', {}, title), h('b', {}, b[k] == null ? '?' : say(b[k]))),
+      h('div', { 'aria-hidden': 'true' }, a[k] > 0 && b[k] != null && h('i', { style: `flex:${a[k]}` }), b[k] > 0 && h('i', { style: `flex:${b[k]}` }))))),
+    h('p', { class: 'key' }, h('i'), 'אני', h('i'), h('bdi', {}, f.name)),
+    both.length > 0 && [h('h2', {}, 'סדרות משותפות'), h('div', { class: 'rows' }, both.map(({ x, seen }) => h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => openShow(x.id) }, poster(x),
+      h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, x.name), h('span', {}, seen === x.seen ? `באותו מקום, אחרי ${num(seen)} פרקים` : `אני ${num(seen)} · `, seen !== x.seen && [h('bdi', {}, f.name), ` ${num(x.seen)}`]), h('small', {}, `מתוך ${num(x.total)} פרקים`))))))]];
+}
 function meView() {
-  const s = L.withMovies(L.stats([...shows.values()], Date.now()), [...movies.values()]), hrs = s.minutes / 60, max = Math.max(1, ...s.months.map(m => m.n)), all = L.badges(s);
-  const time = m => m < 60 ? `${num(m)} דק׳` : `${num(m / 60)} שע׳`;
+  const s = myStats(), hrs = s.minutes / 60, max = Math.max(1, ...s.months.map(m => m.n));
   const data = () => [
     h('section', { class: 'total' }, h('strong', {}, hrs < 1 ? num(s.minutes) : num(hrs)), h('span', {}, hrs < 1 ? 'דקות צפייה' : hrs >= 48 ? `שעות צפייה, שהן כ-${num(hrs / 24)} ימים` : 'שעות צפייה')),
     h('dl', { class: 'figs' }, [[s.eps, 'פרקים'], [s.shows, 'סדרות'], [s.movies, 'סרטים']].map(([n, t]) => h('div', {}, h('dt', {}, t), h('dd', {}, num(n))))),
@@ -220,15 +248,13 @@ function meView() {
     s.top.length > 0 && [h('h2', {}, 'הכי הרבה זמן'), h('ul', { class: 'tops' }, s.top.map(({ show, minutes }) => h('li', {}, h('button', { onclick: () => openShow(show.id) },
       h('span', {}, h('bdi', {}, show.name), h('b', {}, time(minutes))), h('i', { style: `width:${minutes / s.top[0].minutes * 100}%` })))))],
   ];
-  return [h('div', { class: 'mehead' }, h('h1', { class: 'page' }, 'הצפייה שלי'), friends.on && h('button', { class: 'self', 'aria-label': friends.photo() ? 'החלפת התמונה שלי' : 'הוספת תמונה שלי', onclick: pickPhoto }, selfFace(), h('i', {}, icon('camera')))), friendsCard(),
+  return [h('div', { class: 'mehead' }, h('h1', { class: 'page' }, 'הצפייה שלי'), friends.on && h('button', { class: 'self', 'aria-label': friends.photo() ? 'החלפת התמונה שלי' : 'הוספת תמונה שלי', onclick: pickPhoto }, selfFace(), h('i', {}, icon('camera')))), friendsCard(), board(),
     s.eps || s.movies ? data() : h('p', { class: 'note' }, 'אחרי שיסומנו פרקים או סרטים, כאן יופיעו הנתונים שלך.'),
-    h('h2', {}, 'תגים', h('small', {}, `${all.filter(b => b.got).length} מתוך ${all.length}`)),
-    h('ul', { class: 'badges' }, all.map(b => h('li', { class: b.got ? 'got' : null }, h('span', { class: 'medal' }, icon(b.got ? 'check' : 'star')), h('b', {}, b.name), h('small', {}, b.text), !b.got && h('small', {}, `${num(b.have)} מתוך ${num(b.need)}`)))),
     h('section', { class: 'backup' }, h('h2', {}, 'גיבוי'),
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 24.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 25.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -236,7 +262,7 @@ let joining = {}, nameDraft = null, inviting = null, waiting = false, leaving = 
 function share(wait = 3000) {
   if (!friends.me()) return;
   clearTimeout(shareTimer);
-  const send = () => friends.share(L.snapshot([...shows.values()], [...movies.values()], Date.now()));
+  const send = () => friends.share(L.snapshot([...shows.values()], [...movies.values()], Date.now()), L.sums(myStats()));
   if (wait) shareTimer = setTimeout(send, wait); else send(); // at once: the app may be about to close
 }
 async function meet(soon) {
@@ -268,7 +294,7 @@ function friendsCard() {
     h('div', { class: 'acts' }, h('button', { class: 'cta', onclick: () => enter('friends') }, 'הזמנת חבר'), h('button', { class: 'glass', onclick: () => { joining = {}; enter('join'); } }, 'יש לי קוד'))));
 }
 const waitingText = () => friends.waiting() === 1 ? 'הזמנה אחת עוד מחכה לאישור. עד שהחבר ידביק את הקוד באפליקציה שלו ויאשר, אין מה לראות.' : `${friends.waiting()} הזמנות עוד מחכות לאישור. עד שחבר ידביק את הקוד באפליקציה שלו ויאשר, הרשימה שלו לא מופיעה.`;
-const SHARED = 'חברים שאישרת רואים את השם והתמונה שלך, את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, ואת הדירוגים. רק הם.';
+const SHARED = 'חברים שאישרת רואים את השם והתמונה שלך, את הסדרות והסרטים ברשימה שלך, מה נצפה ומתי, כמה זמן צפייה הצטבר, ואת הדירוגים. רק הם.';
 const pickPhoto = () => enter('avatar');
 const selfFace = () => { const m = friends.me(), p = friends.photo(); return p || m ? face({ id: m?.id || 'me', name: m?.name || '?', photo: p }) : h('span', { class: 'face none' }, icon('people')); };
 // Cuts the middle square and shrinks it. Drawing it anew also drops what the camera wrote in the file, such as the place.
@@ -349,6 +375,7 @@ function friendView() {
   return [backButton(), h('div', { class: 'who' }, face(f), h('div', {}, h('h1', { dir: 'auto' }, f.name), h('small', {}, [s.length === 1 ? 'סדרה אחת' : `${s.length} סדרות`, m.length === 1 ? 'סרט אחד' : `${m.length} סרטים`, both && `${both} גם אצלך`].filter(Boolean).join(' · ')))),
     h('div', { class: 'shead' }, h('small', {}, `עודכן ${ago(f.at)}, ב-${new Date(f.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`), h('button', { class: 'all', disabled: waiting, onclick: () => attempt(async () => { await meet(3000); }) }, waiting ? 'רגע…' : 'רענון')),
     !f.list.length && h('section', { class: 'pcard' }, icon('people'), h('div', {}, h('b', {}, 'אתם מחוברים, אבל הרשימה כאן ריקה'), h('small', {}, 'או שעוד לא נוספו סדרות וסרטים, או שהאישור נעשה בדפדפן והסימונים נעשים באפליקציה המותקנת. במקרה כזה שולחים הזמנה חדשה ומאשרים אותה מתוך האפליקציה שבמסך הבית.'))),
+    f.list.length > 0 && versus(f),
     recent.length > 0 && [h('h2', {}, 'נצפה לאחרונה'), h('div', { class: 'rows' }, recent.map(x => h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => open(x) }, poster(x),
       h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, x.name), h('span', {}, lastLine(x)), h('small', {}, ago(x.at), starsOf(x) && ' · ', starsOf(x)))))))],
     wall('סדרות', s, x => x.total && x.seen >= x.total ? 'הכול נצפה' : x.seen ? `${x.seen} מתוך ${x.total}` : 'לא התחילה עדיין'),

@@ -39,17 +39,17 @@ export async function refresh(soon = 30000) {
 }
 // Sends the list when it differs from what was sent last.
 let busy = false, after = null;
-export async function share(snapshot) {
+export async function share(snapshot, sums) {
   if (!me()) return;
-  if (busy) { after = snapshot; return; } // the latest one goes out when the current one is done
-  const now = JSON.stringify(snapshot), pic = photo(), body = {};
-  if (now !== localStorage.getItem('friend-sent')) body.list = snapshot;
+  if (busy) { after = [snapshot, sums]; return; } // the latest one goes out when the current one is done
+  const now = JSON.stringify([snapshot, sums]), pic = photo(), body = {};
+  if (now !== localStorage.getItem('friend-sent')) Object.assign(body, { list: snapshot, sums });
   if (pic !== read('friend-photo-sent')) body.photo = pic || '';
   if (!Object.keys(body).length) return;
   busy = true;
   try { await mine('me', body); if (me()) { localStorage.setItem('friend-sent', now); write('friend-photo-sent', pic); } } catch { /* the next change or opening tries again */ }
   busy = false;
-  if (after) { const s = after; after = null; await share(s); }
+  if (after) { const s = after; after = null; await share(...s); }
 }
 export const link = code => new URL('./#friend-' + code, location.href).href;
 export const pretty = code => code.slice(0, 5) + '-' + code.slice(5);

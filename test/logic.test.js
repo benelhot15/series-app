@@ -38,7 +38,7 @@ test('backup: rejects others, merge keeps both', () => {
 
 test('movies join the totals, backup carries them', () => {
   const s = L.withMovies(L.stats([], now), [{ id: 1, watched: 5, runtime: 90, rate: 4 }, { id: 2, watched: 0, runtime: 100 }]);
-  assert.deepEqual([s.movies, s.minutes, s.rated], [1, 90, 1]);
+  assert.deepEqual([s.movies, s.minutes], [1, 90]);
   assert.deepEqual(L.readBackup('{"app":"series-tracker","shows":[]}'), { shows: [], movies: [], friend: null, services: null, photo: null });
   const b = L.readBackup('{"app":"series-tracker","shows":[],"friend":{"id":"a","secret":"b","name":"c"},"services":[8,"x"]}');
   assert.equal(b.friend.secret, 'b'); assert.deepEqual(b.services, [8]);
@@ -76,11 +76,10 @@ test('refresh and restore keep ratings and favourite', () => {
   const r = L.refresh(s, { id: 1, name: 'B', eps }, now); assert.deepEqual([r.rate, r.rates, r.fav, r.fetched], [4, { 1: 3 }, true, now]);
   const m = L.mergeShow(show(eps, {}, { rates: { 2: 5 }, fav: false }), s); assert.deepEqual([m.rate, m.rates, m.fav], [4, { 1: 3, 2: 5 }, false]);
 });
-test('stats: time, bulk marks left out of the months, badges', () => {
+test('stats: time, bulk marks left out of the months', () => {
   const at = Date.parse('2026-05-20T12:00:00Z'), e = [1, 2, 3, 4, 5, 6].map(i => ({ ...ep(i, 1, i, '2026-01-01'), r: i === 6 ? null : 60 }));
   const s = L.stats([show(e, { 1: at, 2: at, 3: at, 4: at, 5: at + 1, 6: at + 2 }, { status: 'Ended', rate: 3 })], now);
-  assert.deepEqual([s.eps, s.minutes, s.bulk, s.finished, s.bestDay, s.rated, s.months.map(m => m.n)], [6, 360, 4, 1, 2, 1, [0, 0, 0, 0, 2, 0]]);
-  assert.equal(L.badges(s).filter(b => b.got).length, 3);
+  assert.deepEqual([s.eps, s.minutes, s.bulk, s.recent, s.months.map(m => m.n)], [6, 360, 4, now - at <= 30 * 864e5 ? 2 : 0, [0, 0, 0, 0, 2, 0]]);
   assert.deepEqual(L.stats([], now).top, []);
 });
 test('daily changes with the day; owned ids are left out', () => {
@@ -90,6 +89,12 @@ test('snapshot: how far, last episode, newest first', () => {
   const s = { id: 1, name: 'A', img: null, rate: 4, eps: [{ id: 11, s: 1, n: 1, at: '2020-01-01' }, { id: 12, s: 1, n: 2, at: '2020-01-02' }], watched: { 11: 50, 12: 50 } };
   const r = L.snapshot([{ ...s, id: 2, watched: {} }, s], [{ id: 9, name: 'M', img: null, watched: 70 }], now);
   assert.deepEqual(r.map(x => [x.k, x.id, x.seen, x.s, x.n]), [['m', 9, 1, 0, 0], ['s', 1, 2, 1, 2], ['s', 2, 0, 0, 0]]);
+});
+test('comparing with friends: old apps have no time, a long silence means nothing lately', () => {
+  const list = [{ k: 's', seen: 5 }, { k: 's', seen: 2 }, { k: 'm', seen: 1 }, { k: 'm', seen: 0 }], sums = { min: 90, eps: 7, movies: 1, recent: 4 };
+  assert.deepEqual(L.friendSums({ list, at: now }, now), { min: null, eps: 7, movies: 1, recent: null });
+  assert.equal(L.friendSums({ list, at: now, sums }, now).recent, 4); assert.equal(L.friendSums({ list, at: now - 40 * 864e5, sums }, now).recent, 0);
+  assert.deepEqual(L.ranking([{ n: 'a', sums: { min: null } }, { n: 'b', sums: { min: 0 } }, { n: 'c', sums: { min: 9 } }], 'min').map(x => x.n), ['c', 'b', 'a']);
 });
 test('faces: only characters with a picture, each once', () => {
   const c = (name, medium) => ({ character: { name, image: medium ? { medium } : null } });

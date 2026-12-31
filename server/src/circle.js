@@ -22,17 +22,20 @@ export function clean(list, now) {
   }));
 }
 
+export const totals = s => s && typeof s === 'object' ? { min: whole(s.min, 1e8), eps: whole(s.eps, 1e7), movies: whole(s.movies, 1e6), recent: whole(s.recent, 1e6) } : null;
+
 export class Circle {
   constructor(ctx) {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, list TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, made INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS pairs (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, person TEXT NOT NULL, made INTEGER NOT NULL)`);
-    if (!this.all('PRAGMA table_info(people)').some(c => c.name === 'photo')) this.sql.exec('ALTER TABLE people ADD COLUMN photo TEXT');
+    const has = this.all('PRAGMA table_info(people)').map(c => c.name);
+    for (const c of ['photo', 'sums']) if (!has.includes(c)) this.sql.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT`);
   }
   all(q, ...v) { return this.sql.exec(q, ...v).toArray(); }
   friends(id) {
-    return this.all('SELECT p.id, p.name, p.photo, p.list, p.at FROM pairs JOIN people p ON p.id = pairs.b WHERE pairs.a = ? ORDER BY p.at DESC', id).map(p => ({ ...p, list: JSON.parse(p.list) }));
+    return this.all('SELECT p.id, p.name, p.photo, p.list, p.sums, p.at FROM pairs JOIN people p ON p.id = pairs.b WHERE pairs.a = ? ORDER BY p.at DESC', id).map(p => ({ ...p, list: JSON.parse(p.list), sums: JSON.parse(p.sums) }));
   }
   count(id) { return this.all('SELECT count(*) AS n FROM pairs WHERE a = ?', id)[0].n; }
   async fetch(req) {
@@ -59,6 +62,7 @@ export class Circle {
       if (name) this.all('UPDATE people SET name = ? WHERE id = ?', name, me.id);
       if ('photo' in b) this.all('UPDATE people SET photo = ? WHERE id = ?', photo(b.photo), me.id);
       if (b.list) this.all('UPDATE people SET list = ?, at = ? WHERE id = ?', JSON.stringify(clean(b.list, now)), now, me.id);
+      if ('sums' in b) this.all('UPDATE people SET sums = ? WHERE id = ?', JSON.stringify(totals(b.sums)), me.id);
       return [200, { ok: true }];
     }
     if (path === '/f/invite') {

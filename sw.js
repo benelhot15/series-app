@@ -1,6 +1,6 @@
 // The app opens from the files kept on the phone, at once and also without a connection.
 // A new version is fetched whole, in the background. VERSION must match the text in app.js.
-const VERSION = 24, CACHE = `shell-${VERSION}`;
+const VERSION = 25, CACHE = `shell-${VERSION}`;
 const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'api.js', 'names.js', 'config.js', 'push.js', 'tmdb.js', 'swipe.js', 'services.js', 'friends.js', 'tmdb.svg', 'store.js', 'manifest.webmanifest', 'logo-192.png', 'heebo-he.woff2', 'heebo-la.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))).then(async () => {
   // Never keep a half-published version: fail here, and the phone tries again on the next opening.

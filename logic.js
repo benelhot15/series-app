@@ -121,8 +121,8 @@ const BULK = 4;
 export function stats(shows, now, monthsBack = 6) {
   const start = new Date(now), months = [];
   for (let i = monthsBack - 1; i >= 0; i--) months.push({ at: new Date(start.getFullYear(), start.getMonth() - i, 1), n: 0 });
-  const key = d => d.getFullYear() * 12 + d.getMonth(), days = new Map();
-  let eps = 0, minutes = 0, unknown = 0, finished = 0, rated = 0, bulk = 0;
+  const key = d => d.getFullYear() * 12 + d.getMonth();
+  let eps = 0, minutes = 0, unknown = 0, bulk = 0, recent = 0;
   const top = [];
   for (const s of shows) {
     const seen = s.eps.filter(e => s.watched[e.id]), known = s.eps.filter(e => e.r > 0);
@@ -134,19 +134,17 @@ export function stats(shows, now, monthsBack = 6) {
       if (same.get(t) >= BULK) { bulk++; continue; }
       const d = new Date(t), m = months.find(x => key(x.at) === key(d));
       if (m) m.n++;
-      days.set(d.toDateString(), (days.get(d.toDateString()) || 0) + 1);
+      if (now - t <= RECENT) recent++;
     }
     eps += seen.length; minutes += mins; if (!mean) unknown += seen.length;
-    rated += Object.keys(s.rates || {}).length + (s.rate ? 1 : 0);
-    if (s.status === 'Ended' && seen.length && !progress(s, now).left) finished++;
     if (mins) top.push({ show: s, minutes: mins });
   }
   top.sort((a, b) => b.minutes - a.minutes);
-  return { eps, minutes, unknown, finished, rated, bulk, months, top: top.slice(0, 5), bestDay: Math.max(0, ...days.values()), shows: shows.length };
+  return { eps, minutes, unknown, bulk, recent, months, top: top.slice(0, 5), shows: shows.length };
 }
 export function withMovies(s, movies) {
   const seen = movies.filter(m => m.watched);
-  return { ...s, movies: seen.length, minutes: s.minutes + seen.reduce((a, m) => a + (m.runtime || 0), 0), rated: s.rated + movies.filter(m => m.rate).length };
+  return { ...s, movies: seen.length, minutes: s.minutes + seen.reduce((a, m) => a + (m.runtime || 0), 0) };
 }
 // Suggestions without what is already in the list, by id or by name.
 export function unowned(cards, names, ids = new Set()) {
@@ -168,14 +166,16 @@ export function forYou(hot, lists) {
 }
 export const seeds = (shows, max = 3) => shows.filter(s => Object.keys(s.watched).length || s.fav)
   .sort((a, b) => (b.fav ? 2 : 0) + (b.rate || 2.5) - (a.fav ? 2 : 0) - (a.rate || 2.5) || lastSeen(b) - lastSeen(a)).slice(0, max);
-export const badges = s => [
-  ['ערב סרט', 'סרט ראשון', s.movies || 0, 1], ['אוהבי קולנוע', '25 סרטים', s.movies || 0, 25],
-  ['ההתחלה', 'פרק ראשון', s.eps, 1], ['נכנסים לקצב', '50 פרקים', s.eps, 50], ['אין כמו ספה', '250 פרקים', s.eps, 250], ['אלוף המסך', '1,000 פרקים', s.eps, 1000],
-  ['יממה שלמה', '24 שעות צפייה', Math.floor(s.minutes / 60), 24], ['מאה שעות', '100 שעות צפייה', Math.floor(s.minutes / 60), 100],
-  ['עד הסוף', 'סדרה שהסתיימה נצפתה במלואה', s.finished, 1], ['סוגרים מעגל', '5 סדרות עד הסוף', s.finished, 5],
-  ['בינג׳', '5 פרקים ביום אחד', s.bestDay, 5], ['אוספים', '10 סדרות ברשימה', s.shows, 10],
-  ['דעה משלי', 'דירוג ראשון', s.rated, 1], ['מבקרי הטלוויזיה', '25 דירוגים', s.rated, 25],
-].map(([name, text, have, need]) => ({ name, text, have: Math.min(have, need), need, got: have >= need }));
+
+// Totals to compare with friends. A friend whose app is older sends only the list, so time stays unknown (null).
+const RECENT = 30 * 864e5;
+export const sums = s => ({ min: Math.round(s.minutes), eps: s.eps, movies: s.movies, recent: s.recent });
+export function friendSums(f, now) {
+  const eps = f.list.filter(x => x.k === 's').reduce((a, x) => a + x.seen, 0), movies = f.list.filter(x => x.k === 'm' && x.seen).length;
+  return f.sums ? { ...f.sums, recent: now - f.at > RECENT ? 0 : f.sums.recent } : { min: null, eps, movies, recent: null };
+}
+// Highest first; the unknown ones last.
+export const ranking = (people, key) => [...people].sort((a, b) => (b.sums[key] ?? -1) - (a.sums[key] ?? -1));
 
 // What friends may see: each show and movie in the list, how far along, the last episode marked, and the rating.
 export function snapshot(shows, movies, now) {
