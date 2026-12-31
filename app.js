@@ -106,7 +106,10 @@ function remove(s) {
 }
 // A tab starts afresh; a show or movie remembers what it was opened from.
 let canSwipe = () => {};
-function go(v) { trail = []; from = v; turn(v); }
+function go(v) {
+  if (v === 'search' && (from === 'shows' || from === 'movies')) kind = from; // the search opens on what was just being looked at
+  trail = []; from = v; turn(v);
+}
 function enter(v, id) { trail.push({ view, id: openId, y: scrollY, nodes: [...main.childNodes] }); turn(v, id); }
 function back() {
   const t = trail.pop() || { view: from };
@@ -184,7 +187,7 @@ function calendarView() {
       h('article', { class: 'row' }, h('button', { class: 'body', onclick: () => openShow(show.id) }, poster(show), h('span', { class: 'txt' }, h('strong', { dir: 'auto' }, show.name), h('span', {}, code(ep)), ep.t && ep.t !== 'TBA' && h('small', {}, h('bdi', {}, ep.t)))))))]; })];
 }
 function seriesView() {
-  const out = [h('h1', { class: 'page' }, 'הסדרות שלי'), segment()];
+  const out = [h('h1', { class: 'page' }, 'הסדרות שלי')];
   if (!shows.size) out.push(empty('הרשימה ריקה', 'כל סדרה שתתווסף תופיע כאן.', 'חיפוש סדרה', () => go('search')));
   const every = [...shows.values()], sec = L.sections(every, Date.now()), only = l => l.map(x => x.show);
   const by = { all: ['הכול', every], fav: ['מועדפות', every.filter(s => s.fav)], going: ['בצפייה', only(sec.going)], fresh: ['טרם התחלתי', only(sec.fresh)],
@@ -221,7 +224,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 21.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 22.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -404,7 +407,7 @@ async function addMovie(id, change = {}, btn) {
   render();
 }
 function removeMovie(m) {
-  store.dropMovie(m.id); movies.delete(m.id); kind = 'movies'; go('shows');
+  store.dropMovie(m.id); movies.delete(m.id); go('movies');
   toast(`${m.name} הוסר מהרשימה`, 'ביטול', () => { saveMovie(m); render(); });
 }
 async function openMovie(id, returning) {
@@ -426,7 +429,7 @@ async function openTv(c, btn) {
 }
 const out = m => !m.release || Date.parse(m.release) <= Date.now();
 const segment = () => tmdb.on && h('div', { class: 'seg', role: 'group', 'aria-label': 'סוג' }, [['shows', 'סדרות'], ['movies', 'סרטים']].map(([k, t]) =>
-  h('button', { 'aria-pressed': String(kind === k), onclick: () => { kind = k; if (view === 'search') drawHits(); else render(); } }, t)));
+  h('button', { 'aria-pressed': String(kind === k), onclick: () => { kind = k; drawHits(); } }, t)));
 // Two taps: the button asks, the message confirms. After that it can still be undone.
 const removeButton = (name, act) => h('button', { class: 'back remove', 'aria-label': 'הסרה מהרשימה', onclick: () => toast(`להסיר את ${name} מהרשימה?`, 'הסרה', act) }, icon('trash'));
 const backButton = () => h('button', { class: 'back', 'aria-label': 'חזרה', onclick: back }, icon('back'));
@@ -461,12 +464,11 @@ function movieView() {
 function moviesView() {
   const all = [...movies.values()].sort((a, b) => b.added - a.added), want = all.filter(m => !m.watched), seen = all.filter(m => m.watched).sort((a, b) => b.watched - a.watched);
   const wall = (title, list, tileOf) => list.length > 0 && [h('h2', {}, title, h('small', {}, String(list.length))), h('div', { class: 'wall' }, list.map(tileOf))];
-  return [h('h1', { class: 'page' }, 'הסרטים שלי'), segment(),
+  return [h('h1', { class: 'page' }, 'הסרטים שלי'),
     !all.length && empty('עוד אין כאן סרטים', 'מחפשים סרט, ומסמנים אם כבר ראית או שבא לך לראות.', 'חיפוש סרט', () => go('search')),
     wall('רוצה לראות', want, m => cardTile(m, showMovie, null, !out(m) && h('em', {}, until(m.release)))),
     wall('ראיתי', seen, m => cardTile(m, showMovie, m.rate ? '★'.repeat(m.rate) : m.year, m.fav && h('em', { class: 'full', 'aria-label': 'מועדף' }, icon('heart'))))].flat();
 }
-const showsView = () => kind === 'movies' && tmdb.on ? moviesView() : seriesView();
 function filmHits() {
   if (!films) return h('p', { class: 'note' }, 'חיפוש הסרטים לא זמין כרגע. כדאי לנסות שוב.');
   if (!films.length) return h('p', { class: 'note' }, 'לא נמצא סרט בשם הזה.');
@@ -683,7 +685,7 @@ $('file').addEventListener('change', async e => {
 });
 
 function render() {
-  const made = { watch: watchView, shows: showsView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView, avatar: avatarView }[view]();
+  const made = { watch: watchView, shows: seriesView, movies: moviesView, calendar: calendarView, me: meView, search: searchView, show: showView, movie: movieView, browse: browseView, friends: friendsView, friend: friendView, join: joinView, avatar: avatarView }[view]();
   main.replaceChildren(...made.flat(3).filter(Boolean));
   main.className = view;
   const pills = main.querySelector('.pills'), cur = pills?.querySelector('[aria-pressed=true]');
