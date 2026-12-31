@@ -177,7 +177,7 @@ function pushCard() {
   return {
     install: () => box('רוצה התראה כשיוצא פרק?', 'באייפון זה עובד רק כשפותחים את האפליקציה מהאייקון במסך הבית.'),
     none: () => box('אין כאן התראות', 'הדפדפן הזה לא תומך בהתראות. באייפון צריך iOS 16.4 ומעלה.'),
-    denied: () => box('ההתראות חסומות', 'אפשר לאשר אותן בהגדרות המכשיר, תחת התראות, "הפרק הבא".'),
+    denied: () => box('ההתראות חסומות', 'אפשר לאשר אותן בהגדרות המכשיר, תחת התראות, בשם האפליקציה.'),
     off: () => box('רוצה התראה כשיוצא פרק?', 'על כל סדרה ברשימה, בין 9:00 ל-23:00.', h('button', { class: 'cta', disabled: busy, onclick: () => pushAct(() => push.enable([...shows.values()]), 'ההתראות הופעלו', net) }, busy ? 'מפעיל…' : 'הפעלת התראות')),
     on: () => box('ההתראות פועלות', 'פרק שיוצא בלילה יחכה לשעה 9:00.', h('button', { class: 'glass', disabled: busy, onclick: () => pushAct(push.trial, 'התראת ניסיון בדרך', net) }, 'התראת ניסיון'), h('button', { class: 'glass', disabled: busy, onclick: () => pushAct(push.disable, 'ההתראות כובו', net) }, 'כיבוי')),
   }[st]?.();
@@ -254,7 +254,7 @@ function meView() {
     h('p', {}, 'הסימונים נשמרים רק במכשיר הזה. כדאי לשמור עותק מדי פעם. הקובץ כולל גם את החיבור לחברים, אז הוא רק בשבילך.'),
     h('div', { class: 'acts' }, h('button', { class: 'glass', onclick: backup, disabled: !shows.size && !movies.size }, 'שמירת גיבוי'),
       h('button', { class: 'glass', onclick: () => $('file').click() }, 'שחזור מגיבוי')),
-    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 25.'),
+    h('small', {}, 'הסדרות והפרקים מאת ', h('a', { href: 'https://www.tvmaze.com' }, 'TVmaze'), ', ברישיון CC BY-SA. מידע על שירותי צפייה מאת JustWatch. גרסה 26.'),
     h('p', { class: 'credit', dir: 'ltr' }, h('img', { src: 'tmdb.svg', alt: 'TMDB', width: 70 }), h('small', {}, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')))];
 }
 // Friends. Everything a friend sent is drawn as text.
@@ -332,7 +332,7 @@ const nameField = () => h('label', { class: 'line' }, h('span', {}, 'השם שח
 const typedName = () => (nameDraft ?? friends.me()?.name ?? '').trim();
 async function ensureName() { if (!friends.me() || typedName() !== friends.me().name) await friends.name(typedName()); share(0); }
 async function sendInvite() {
-  const url = friends.link(inviting), text = `אני רוצה שנראה אחד לשני מה אנחנו רואים באפליקציה "הפרק הבא". הקוד להצטרפות: ${friends.pretty(inviting)}`;
+  const url = friends.link(inviting), text = `אני רוצה שנראה אחד לשני מה אנחנו רואים באפליקציה TV Check. הקוד להצטרפות: ${friends.pretty(inviting)}`;
   if (navigator.share) return navigator.share({ text, url }).catch(() => {});
   try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('ההזמנה הועתקה'); } catch { toast('לא הצלחתי להעתיק. אפשר לשלוח את הקוד ביד'); }
 }
